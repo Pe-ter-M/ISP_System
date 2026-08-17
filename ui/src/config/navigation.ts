@@ -53,7 +53,7 @@ export const navSections: NavSection[] = [
     label: 'RADIUS',
     items: [
       { label: 'Live Sessions', path: '/dashboard/sessions', icon: I.sessions, permissions: ['session.view'] },
-      { label: 'NAS Clients', path: '/dashboard/nas', icon: I.radius, permissions: ['radius.nas.manage'] },
+      { label: 'NAS Clients', path: '/dashboard/nas', icon: I.radius, permissions: ['nas.view'] },
     ],
   },
   {

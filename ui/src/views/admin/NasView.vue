@@ -381,7 +381,7 @@ function cancelDelete() {
           <option value="">All types</option>
           <option v-for="t in nasTypes" :key="t" :value="t" class="capitalize">{{ t }}</option>
         </select>
-        <Can permission="radius.nas.manage">
+        <Can permission="nas.create">
           <button @click="openCreate"
             class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-all duration-200 cursor-pointer flex items-center gap-2 whitespace-nowrap">
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -469,11 +469,13 @@ function cancelDelete() {
                     class="px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-lg transition cursor-pointer">
                     View
                   </button>
-                  <Can permission="radius.nas.manage">
+                  <Can permission="nas.update">
                     <button @click="openEdit(n)"
                       class="px-3 py-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 rounded-lg transition cursor-pointer">
                       Edit
                     </button>
+                  </Can>
+                  <Can permission="nas.delete">
                     <button @click="openDelete(n)"
                       class="px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 rounded-lg transition cursor-pointer">
                       Delete
@@ -650,7 +652,7 @@ function cancelDelete() {
                 </div>
                 <p v-if="selectedNas.description" class="text-sm text-gray-500 dark:text-gray-400 mt-1">{{ selectedNas.description }}</p>
               </div>
-              <Can permission="radius.nas.manage">
+              <Can permission="nas.update">
                 <button @click="editFromDetail"
                   class="px-3 py-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 rounded-lg transition cursor-pointer whitespace-nowrap">
                   Edit

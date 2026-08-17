@@ -35,7 +35,7 @@ public static class NasEndpoints
             log.LogInformation("Returning {Count}/{Total} NAS clients", result.Items.Count, result.TotalCount);
             return ApiResponse.Success(result, "NAS clients retrieved").ToResult();
         })
-        .RequirePermission(Permissions.RadiusNasManage);
+        .RequirePermission(Permissions.NasView);
 
         group.MapGet("/{id:int}", async (int id, INasService service, ILogger<LoggerMarker> log) =>
         {
@@ -44,7 +44,7 @@ public static class NasEndpoints
             log.LogInformation("Returning NAS client {NasId}: {Nasname}", id, nasClient.Nasname);
             return ApiResponse.Success(nasClient, "NAS client found").ToResult();
         })
-        .RequirePermission(Permissions.RadiusNasManage);
+        .RequirePermission(Permissions.NasView);
 
         group.MapPost("/", async (CreateNasRequest req, INasService service, IAuditService audit, ILogger<LoggerMarker> log) =>
         {
@@ -54,7 +54,7 @@ public static class NasEndpoints
             await audit.RecordAsync("nas", nasClient.Id, "create", $"NAS client '{nasClient.Nasname}' created");
             return ApiResponse.Created(nasClient, "NAS client created successfully").ToResult();
         })
-        .RequirePermission(Permissions.RadiusNasManage);
+        .RequirePermission(Permissions.NasCreate);
 
         group.MapPut("/{id:int}", async (int id, UpdateNasRequest req, INasService service, IAuditService audit, ILogger<LoggerMarker> log) =>
         {
@@ -64,7 +64,7 @@ public static class NasEndpoints
             await audit.RecordAsync("nas", id, "update", $"NAS client '{nasClient.Nasname}' updated");
             return ApiResponse.Success(nasClient, "NAS client updated successfully").ToResult();
         })
-        .RequirePermission(Permissions.RadiusNasManage);
+        .RequirePermission(Permissions.NasUpdate);
 
         group.MapDelete("/{id:int}", async (int id, INasService service, IAuditService audit, ILogger<LoggerMarker> log) =>
         {
@@ -74,6 +74,6 @@ public static class NasEndpoints
             await audit.RecordAsync("nas", id, "delete", $"NAS client #{id} deleted");
             return ApiResponse.Success(null, "NAS client deleted successfully").ToResult();
         })
-        .RequirePermission(Permissions.RadiusNasManage);
+        .RequirePermission(Permissions.NasDelete);
     }
 }

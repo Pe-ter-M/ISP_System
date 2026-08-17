@@ -25,6 +25,25 @@ public static class DatabaseSeeder
         }
         await db.SaveChangesAsync();
 
+        // ── 1b. Prune permissions that no longer exist in code ──
+        // Keeps the permissions catalogue (and role/user links) in sync when a
+        // permission is renamed or split into a new group (e.g. the old
+        // "radius.nas.manage" became the standalone nas.view/create/update/delete).
+        var validCodes = Permissions.All.Keys.ToHashSet();
+        var stalePerms = db.Permissions
+            .Where(p => !validCodes.Contains(p.Code))
+            .ToList();
+        if (stalePerms.Count > 0)
+        {
+            var staleIds = stalePerms.Select(p => p.Id).ToList();
+            db.RolePermissions.RemoveRange(
+                db.RolePermissions.Where(rp => staleIds.Contains(rp.PermissionId)));
+            db.UserPermissions.RemoveRange(
+                db.UserPermissions.Where(up => staleIds.Contains(up.PermissionId)));
+            db.Permissions.RemoveRange(stalePerms);
+            await db.SaveChangesAsync();
+        }
+
         // Reload to get IDs
         var allPerms = db.Permissions.ToDictionary(p => p.Code, p => p.Id);
 
@@ -65,7 +84,8 @@ public static class DatabaseSeeder
             Permissions.SubscriptionsView, Permissions.SubscriptionsCreate,
             Permissions.SubscriptionsUpdate, Permissions.SubscriptionsSuspend,
             Permissions.PlansView,
-            Permissions.RadiusView, Permissions.RadiusNasManage,
+            Permissions.RadiusView, Permissions.RadiusGroupsManage,
+            Permissions.NasView, Permissions.NasCreate, Permissions.NasUpdate, Permissions.NasDelete,
             Permissions.SessionsView,
             Permissions.DevicesView, Permissions.DevicesCreate, Permissions.DevicesAssign,
             Permissions.InstallationsManage,
@@ -80,6 +100,7 @@ public static class DatabaseSeeder
             Permissions.CustomersView,
             Permissions.SubscriptionsView, Permissions.SubscriptionsCreate,
             Permissions.SessionsView,
+            Permissions.NasView,
             Permissions.DevicesView, Permissions.DevicesAssign,
             Permissions.InstallationsManage,
             Permissions.InfrastructureView,

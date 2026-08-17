@@ -35,8 +35,13 @@ public static class Permissions
 
     // ── RADIUS ──
     public const string RadiusView = "radius.view";
-    public const string RadiusNasManage = "radius.nas.manage";
     public const string RadiusGroupsManage = "radius.groups.manage";
+
+    // ── NAS (own entity group, independent of RADIUS) ──
+    public const string NasView = "nas.view";
+    public const string NasCreate = "nas.create";
+    public const string NasUpdate = "nas.update";
+    public const string NasDelete = "nas.delete";
 
     // ── Sessions ──
     public const string SessionsView = "session.view";
@@ -98,8 +103,11 @@ public static class Permissions
         { PlansUpdate, "Edit plans" },
         { PlansDelete, "Delete plans" },
         { RadiusView, "View RADIUS tables" },
-        { RadiusNasManage, "Manage NAS clients" },
         { RadiusGroupsManage, "Manage RADIUS groups" },
+        { NasView, "View NAS clients" },
+        { NasCreate, "Create NAS clients" },
+        { NasUpdate, "Edit NAS clients" },
+        { NasDelete, "Delete NAS clients" },
         { SessionsView, "View live sessions" },
         { SettingsView, "View settings" },
         { SettingsUpdate, "Update settings" },
