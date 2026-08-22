@@ -20,6 +20,8 @@ using InternetProvider.Api.Modules.Staff.Interfaces;
 using InternetProvider.Api.Modules.Staff.Core;
 using InternetProvider.Api.Modules.Nas.Interfaces;
 using InternetProvider.Api.Modules.Nas.Core;
+using InternetProvider.Api.Modules.Network.Interfaces;
+using InternetProvider.Api.Modules.Network.Core;
 using InternetProvider.Api.Modules.Subscriptions.Interfaces;
 using InternetProvider.Api.Modules.Subscriptions.Core;
 using InternetProvider.Api.Modules.Payments.Interfaces;
@@ -84,6 +86,12 @@ try
     // ── NAS services ─────────────────────────────────────────────────
     builder.Services.AddScoped<INasRepository, NasRepository>();
     builder.Services.AddScoped<INasService, NasService>();
+
+    // ── Network services (devices + cables) ──────────────────────────
+    builder.Services.AddScoped<INetworkRepository, NetworkRepository>();
+    builder.Services.AddScoped<IDeviceService, DeviceService>();
+    builder.Services.AddScoped<ICableService, CableService>();
+    builder.Services.AddScoped<INetworkMapService, NetworkMapService>();
 
     // ── Subscription services ─────────────────────────────────────────
     builder.Services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();

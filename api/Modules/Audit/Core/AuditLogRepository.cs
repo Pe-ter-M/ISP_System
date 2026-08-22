@@ -160,6 +160,12 @@ public class AuditLogRepository : IAuditLogRepository
             "nas" => (await _db.NasClients.AsNoTracking()
                     .FirstOrDefaultAsync(n => n.Id == entityId))?.Shortname
                     ?? $"NAS #{entityId}",
+            "device" => (await _db.Devices.AsNoTracking()
+                    .FirstOrDefaultAsync(d => d.Id == entityId))?.DeviceCode
+                    ?? $"Device #{entityId}",
+            "cable" => (await _db.Cables.AsNoTracking()
+                    .FirstOrDefaultAsync(c => c.Id == entityId))?.CableCode
+                    ?? $"Cable #{entityId}",
             "setting" => (await _db.Settings.AsNoTracking()
                     .FirstOrDefaultAsync(s => s.Key == entityId.ToString()))?.Key
                     ?? $"Setting #{entityId}",

@@ -220,6 +220,174 @@ namespace InternetProvider.Api.Modules.Infrastructure.Migrations
                     b.ToTable("nas");
                 });
 
+            modelBuilder.Entity("InternetProvider.Api.Modules.Network.Core.Models.Cable", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CableCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("cable_code");
+
+                    b.Property<long?>("CostCents")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cost_cents");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by");
+
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<string>("FromLabel")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("from_label");
+
+                    b.Property<double?>("FromLat")
+                        .HasColumnType("double precision")
+                        .HasColumnName("from_lat");
+
+                    b.Property<double?>("FromLng")
+                        .HasColumnType("double precision")
+                        .HasColumnName("from_lng");
+
+                    b.Property<DateTime?>("InstalledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("installed_at");
+
+                    b.Property<int>("LengthMeters")
+                        .HasColumnType("integer")
+                        .HasColumnName("length_meters");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("ToLabel")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("to_label");
+
+                    b.Property<double?>("ToLat")
+                        .HasColumnType("double precision")
+                        .HasColumnName("to_lat");
+
+                    b.Property<double?>("ToLng")
+                        .HasColumnType("double precision")
+                        .HasColumnName("to_lng");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("cables");
+                });
+
+            modelBuilder.Entity("InternetProvider.Api.Modules.Network.Core.Models.Device", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<long?>("CostCents")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cost_cents");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_by");
+
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<string>("DeviceCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("device_code");
+
+                    b.Property<double?>("GpsLat")
+                        .HasColumnType("double precision")
+                        .HasColumnName("gps_lat");
+
+                    b.Property<double?>("GpsLng")
+                        .HasColumnType("double precision")
+                        .HasColumnName("gps_lng");
+
+                    b.Property<DateTime?>("InstalledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("installed_at");
+
+                    b.Property<string>("Model")
+                        .HasColumnType("text")
+                        .HasColumnName("model");
+
+                    b.Property<string>("SerialNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("serial_number");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("devices");
+                });
+
             modelBuilder.Entity("InternetProvider.Api.Modules.Organization.Core.Models.Organization", b =>
                 {
                     b.Property<int>("Id")

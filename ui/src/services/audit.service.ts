@@ -39,6 +39,8 @@ export function entityTypeLabel(entityType: string): string {
     plan: 'Plan',
     nas: 'NAS',
     setting: 'Setting',
+    device: 'Device',
+    cable: 'Cable',
     organization: 'Organization',
   }
   return map[entityType] ?? entityType.charAt(0).toUpperCase() + entityType.slice(1)

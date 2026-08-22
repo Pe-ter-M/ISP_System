@@ -32,7 +32,7 @@ const pageNumbers = computed(() => {
 })
 
 const entityOptions = [
-  'all', 'auth', 'customer', 'staff', 'user', 'role', 'plan', 'nas', 'setting', 'organization',
+  'all', 'auth', 'customer', 'staff', 'user', 'role', 'plan', 'nas', 'setting', 'organization', 'device', 'cable',
 ]
 
 async function fetchLogs() {

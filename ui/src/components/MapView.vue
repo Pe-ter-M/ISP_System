@@ -15,10 +15,18 @@ export interface MapMarker {
   color?: string
 }
 
+export interface MapPolyline {
+  points: { lat: number; lng: number }[]
+  color?: string
+  label?: string
+}
+
 const props = withDefaults(defineProps<{
   lat?: number | null
   lng?: number | null
   markers?: MapMarker[]
+  /** Polyline runs between points (e.g. cables). Straight A→B lines. */
+  polylines?: MapPolyline[]
   /** When true, clicking the map emits `select` (pick mode) */
   interactive?: boolean
   /** When true, show a place search box (Nominatim, free) */
@@ -35,6 +43,7 @@ const props = withDefaults(defineProps<{
   lat: null,
   lng: null,
   markers: () => [],
+  polylines: () => [],
   interactive: false,
   searchable: false,
   fullscreenable: false,
@@ -55,6 +64,7 @@ const container = ref<HTMLDivElement | null>(null)
 // (which drops private members in mapped types) never touches them.
 const map = shallowRef<L.Map | null>(null)
 const markerLayer = shallowRef<L.LayerGroup | null>(null)
+const polylineLayer = shallowRef<L.LayerGroup | null>(null)
 const lastEmitted = ref<{ lat: number; lng: number } | null>(null)
 // Last point the user clicked/searched in picker mode — rendered as a distinct
 // preview pin so the existing location stays visible until the update commits.
@@ -92,6 +102,24 @@ function markerList(): { lat: number; lng: number; label?: string; sublabel?: st
   return []
 }
 
+function renderPolylines() {
+  if (!map.value || !polylineLayer.value) return
+  polylineLayer.value.clearLayers()
+  for (const pl of props.polylines) {
+    if (pl.points.length < 2) continue
+    const latlngs = pl.points.map(p => [p.lat, p.lng] as [number, number])
+    const polyline = L.polyline(latlngs, {
+      color: pl.color ?? '#3b82f6',
+      weight: 3,
+      opacity: 0.85,
+    })
+    if (pl.label) {
+      polyline.bindPopup(`<div class="cw-map-popup"><p class="cw-map-popup-label">${escapeHtml(pl.label)}</p></div>`)
+    }
+    polyline.addTo(polylineLayer.value)
+  }
+}
+
 function renderMarkers() {
   if (!map.value || !markerLayer.value) return
   markerLayer.value.clearLayers()
@@ -108,9 +136,14 @@ function renderMarkers() {
     }
     marker.addTo(markerLayer.value)
   }
-  if (props.fitToMarkers && list.length > 1) {
-    const bounds = L.latLngBounds(list.map(mk => [mk.lat, mk.lng] as [number, number]))
-    map.value.fitBounds(bounds, { padding: [48, 48], maxZoom: 16 })
+  if (props.fitToMarkers) {
+    const allPoints: [number, number][] = [
+      ...list.map(mk => [mk.lat, mk.lng] as [number, number]),
+      ...props.polylines.flatMap(pl => pl.points.map(p => [p.lat, p.lng] as [number, number])),
+    ]
+    if (allPoints.length > 1) {
+      map.value.fitBounds(L.latLngBounds(allPoints), { padding: [48, 48], maxZoom: 16 })
+    }
   }
 
   // Selection preview: the point the user is moving to, shown alongside the
@@ -209,7 +242,9 @@ onMounted(() => {
     maxZoom: 19,
   }).addTo(map.value)
   markerLayer.value = L.layerGroup().addTo(map.value)
+  polylineLayer.value = L.layerGroup().addTo(map.value)
   renderMarkers()
+  renderPolylines()
   if (props.interactive) {
     map.value.on('click', (e: L.LeafletMouseEvent) => {
       selectPoint({ lat: e.latlng.lat, lng: e.latlng.lng })
@@ -223,6 +258,7 @@ onBeforeUnmount(() => {
   map.value?.remove()
   map.value = null
   markerLayer.value = null
+  polylineLayer.value = null
 })
 
 // Center the map when coordinates change from the parent (e.g. geolocation result)
@@ -252,6 +288,10 @@ watch(() => theme.isDark, () => {
 
 watch(() => props.markers, () => {
   renderMarkers()
+}, { deep: true })
+
+watch(() => props.polylines, () => {
+  renderPolylines()
 }, { deep: true })
 
 // ── Place search (debounced) ──

@@ -57,7 +57,15 @@ public static class Permissions
     // ── Devices ──
     public const string DevicesView = "device.view";
     public const string DevicesCreate = "device.create";
+    public const string DevicesUpdate = "device.update";
+    public const string DevicesDelete = "device.delete";
     public const string DevicesAssign = "device.assign";
+
+    // ── Cables ──
+    public const string CablesView = "cable.view";
+    public const string CablesCreate = "cable.create";
+    public const string CablesUpdate = "cable.update";
+    public const string CablesDelete = "cable.delete";
 
     // ── Installations ──
     public const string InstallationsManage = "installation.manage";
@@ -115,7 +123,13 @@ public static class Permissions
         { FinancialCreate, "Record payments" },
         { DevicesView, "View inventory" },
         { DevicesCreate, "Add inventory" },
+        { DevicesUpdate, "Edit inventory" },
+        { DevicesDelete, "Delete inventory" },
         { DevicesAssign, "Assign devices" },
+        { CablesView, "View cables" },
+        { CablesCreate, "Create cables" },
+        { CablesUpdate, "Edit cables" },
+        { CablesDelete, "Delete cables" },
         { InstallationsManage, "Manage installations" },
         { InfrastructureView, "View infrastructure" },
         { InfrastructureManage, "Manage infrastructure" },
