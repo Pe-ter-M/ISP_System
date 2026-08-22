@@ -22,6 +22,8 @@ using InternetProvider.Api.Modules.Nas.Interfaces;
 using InternetProvider.Api.Modules.Nas.Core;
 using InternetProvider.Api.Modules.Network.Interfaces;
 using InternetProvider.Api.Modules.Network.Core;
+using InternetProvider.Api.Modules.Installations.Interfaces;
+using InternetProvider.Api.Modules.Installations.Core;
 using InternetProvider.Api.Modules.Subscriptions.Interfaces;
 using InternetProvider.Api.Modules.Subscriptions.Core;
 using InternetProvider.Api.Modules.Payments.Interfaces;
@@ -92,6 +94,12 @@ try
     builder.Services.AddScoped<IDeviceService, DeviceService>();
     builder.Services.AddScoped<ICableService, CableService>();
     builder.Services.AddScoped<INetworkMapService, NetworkMapService>();
+
+    // ── Installation services (tasks + maintenance + technicians) ─────
+    builder.Services.AddScoped<IInstallationRepository, InstallationRepository>();
+    builder.Services.AddScoped<IInstallationService, InstallationService>();
+    builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
+    builder.Services.AddScoped<ITechnicianService, TechnicianService>();
 
     // ── Subscription services ─────────────────────────────────────────
     builder.Services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();

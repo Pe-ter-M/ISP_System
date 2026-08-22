@@ -68,7 +68,16 @@ public static class Permissions
     public const string CablesDelete = "cable.delete";
 
     // ── Installations ──
-    public const string InstallationsManage = "installation.manage";
+    public const string InstallationsView = "installation.view";
+    public const string InstallationsCreate = "installation.create";
+    public const string InstallationsUpdate = "installation.update";
+    public const string InstallationsDelete = "installation.delete";
+
+    // ── Maintenance ──
+    public const string MaintenanceView = "maintenance.view";
+    public const string MaintenanceCreate = "maintenance.create";
+    public const string MaintenanceUpdate = "maintenance.update";
+    public const string MaintenanceDelete = "maintenance.delete";
 
     // ── Infrastructure ──
     public const string InfrastructureView = "infrastructure.view";
@@ -130,7 +139,14 @@ public static class Permissions
         { CablesCreate, "Create cables" },
         { CablesUpdate, "Edit cables" },
         { CablesDelete, "Delete cables" },
-        { InstallationsManage, "Manage installations" },
+        { InstallationsView, "View installations" },
+        { InstallationsCreate, "Create installations" },
+        { InstallationsUpdate, "Edit installations" },
+        { InstallationsDelete, "Delete installations" },
+        { MaintenanceView, "View maintenance history" },
+        { MaintenanceCreate, "Record maintenance" },
+        { MaintenanceUpdate, "Edit maintenance logs" },
+        { MaintenanceDelete, "Delete maintenance logs" },
         { InfrastructureView, "View infrastructure" },
         { InfrastructureManage, "Manage infrastructure" },
         { TechniciansSchedule, "Manage technician schedules" },
@@ -144,7 +160,7 @@ public static class Permissions
     /// Enforce the view-first rule: any non-view permission (e.g. "customer.update")
     /// requires its resource's "view" permission (e.g. "customer.view") to be present,
     /// but only when a "view" permission actually exists for that resource (e.g.
-    /// "technician" / "role" / "installation" have no view permission and are standalone).
+    /// "technician" / "role" have no view permission and are standalone).
     /// A "view" permission may be granted alone, but not the other way around.
     /// Returns an error message describing the first violation, or null if valid.
     /// </summary>

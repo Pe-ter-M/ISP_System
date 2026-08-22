@@ -9,6 +9,7 @@ using InternetProvider.Api.Modules.Payments.Core;
 using InternetProvider.Api.Modules.Radius.Core;
 using InternetProvider.Api.Modules.Nas.Core;
 using InternetProvider.Api.Modules.Network.Core;
+using InternetProvider.Api.Modules.Installations.Core;
 using InternetProvider.Api.Modules.RadAcct.Core;
 using InternetProvider.Api.Modules.RadPostAuth.Core;
 using InternetProvider.Api.Modules.Roles.Core;
@@ -35,6 +36,7 @@ public static class ServiceRegistration
         RadiusEndpoints.Map(app);
         NasEndpoints.Map(app);
         NetworkEndpoints.Map(app);
+        InstallationEndpoints.Map(app);
         RadAcctEndpoints.Map(app);
         RadPostAuthEndpoints.Map(app);
     }

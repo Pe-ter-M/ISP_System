@@ -166,6 +166,10 @@ public class AuditLogRepository : IAuditLogRepository
             "cable" => (await _db.Cables.AsNoTracking()
                     .FirstOrDefaultAsync(c => c.Id == entityId))?.CableCode
                     ?? $"Cable #{entityId}",
+            "installation" => (await _db.Installations.AsNoTracking()
+                    .FirstOrDefaultAsync(i => i.Id == entityId))?.Title
+                    ?? $"Installation #{entityId}",
+            "maintenance" => $"Maintenance #{entityId}",
             "setting" => (await _db.Settings.AsNoTracking()
                     .FirstOrDefaultAsync(s => s.Key == entityId.ToString()))?.Key
                     ?? $"Setting #{entityId}",

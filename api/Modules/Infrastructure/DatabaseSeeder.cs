@@ -89,7 +89,8 @@ public static class DatabaseSeeder
             Permissions.SessionsView,
             Permissions.DevicesView, Permissions.DevicesCreate, Permissions.DevicesUpdate, Permissions.DevicesDelete, Permissions.DevicesAssign,
             Permissions.CablesView, Permissions.CablesCreate, Permissions.CablesUpdate, Permissions.CablesDelete,
-            Permissions.InstallationsManage,
+            Permissions.InstallationsView, Permissions.InstallationsCreate, Permissions.InstallationsUpdate, Permissions.InstallationsDelete,
+            Permissions.MaintenanceView, Permissions.MaintenanceCreate, Permissions.MaintenanceUpdate, Permissions.MaintenanceDelete,
             Permissions.InfrastructureView, Permissions.InfrastructureManage,
             Permissions.TechniciansSchedule, Permissions.TechniciansAssign,
             Permissions.StaffView,
@@ -104,7 +105,8 @@ public static class DatabaseSeeder
             Permissions.NasView,
             Permissions.DevicesView, Permissions.DevicesCreate, Permissions.DevicesAssign,
             Permissions.CablesView,
-            Permissions.InstallationsManage,
+            Permissions.InstallationsView,
+            Permissions.MaintenanceView, Permissions.MaintenanceCreate,
             Permissions.InfrastructureView,
         }, allPerms);
 

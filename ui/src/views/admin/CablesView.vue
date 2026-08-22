@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { getCables, getCableStats, createCable, updateCable, deleteCable } from '@/services/network.service'
+import { getMaintenanceLogs, createMaintenanceLog, deleteMaintenanceLog } from '@/services/installation.service'
 import { formatPrice } from '@/types/plan.types'
 import { formatDateTime } from '@/utils/format'
 import { cableStatusColor, CABLE_STATUS_LABELS, CABLE_TYPES } from '@/utils/network'
@@ -10,6 +11,7 @@ import FieldTip from '@/components/FieldTip.vue'
 import MapView, { type MapMarker, type MapPolyline } from '@/components/MapView.vue'
 import type { Cable, CableStatus } from '@/types/network.types'
 import type { CreateCablePayload, UpdateCablePayload } from '@/types/network.types'
+import type { MaintenanceLog, MaintenanceAction } from '@/types/installation.types'
 
 const toast = useToastStore()
 
@@ -332,17 +334,76 @@ async function submitForm() {
 }
 
 // ── Detail ──
+const detailTab = ref<'info' | 'work'>('info')
+const maintenanceLogs = ref<MaintenanceLog[]>([])
+const maintenanceLoading = ref(false)
+const maintenanceSaving = ref(false)
+const maintenanceError = ref('')
+const maintenanceForm = ref({ action: 'maintained' as MaintenanceAction, notes: '' })
+
 function openDetail(c: Cable) {
   selectedCable.value = c
+  detailTab.value = 'info'
   showDetail.value = true
 }
 function closeDetail() {
   showDetail.value = false
   selectedCable.value = null
+  maintenanceLogs.value = []
 }
 function editFromDetail() {
   if (selectedCable.value) openEdit(selectedCable.value)
   closeDetail()
+}
+
+async function switchDetailTab(tab: 'info' | 'work') {
+  detailTab.value = tab
+  if (tab === 'work') await loadMaintenance()
+}
+
+async function loadMaintenance() {
+  if (!selectedCable.value) return
+  maintenanceLoading.value = true
+  maintenanceError.value = ''
+  try {
+    maintenanceLogs.value = await getMaintenanceLogs('cable', selectedCable.value.id)
+  } catch (e: unknown) {
+    maintenanceError.value = errMsg(e, 'Failed to load work history')
+  } finally {
+    maintenanceLoading.value = false
+  }
+}
+
+async function addMaintenance() {
+  if (!selectedCable.value) return
+  maintenanceSaving.value = true
+  maintenanceError.value = ''
+  try {
+    await createMaintenanceLog({
+      entityType: 'cable',
+      entityId: selectedCable.value.id,
+      action: maintenanceForm.value.action,
+      notes: maintenanceForm.value.notes || null,
+      workedAt: null,
+    })
+    maintenanceForm.value.notes = ''
+    await loadMaintenance()
+    toast.success('Work entry recorded')
+  } catch (e: unknown) {
+    maintenanceError.value = errMsg(e, 'Failed to record work')
+  } finally {
+    maintenanceSaving.value = false
+  }
+}
+
+async function removeMaintenance(id: number) {
+  try {
+    await deleteMaintenanceLog(id)
+    maintenanceLogs.value = maintenanceLogs.value.filter(l => l.id !== id)
+    toast.success('Entry removed')
+  } catch (e: unknown) {
+    toast.error(errMsg(e, 'Failed to remove entry'))
+  }
 }
 
 // ── Delete ──
@@ -667,7 +728,12 @@ async function confirmDelete() {
             <button @click="closeDetail" class="w-7 h-7 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 cursor-pointer text-sm">✕</button>
           </div>
 
-          <div v-if="selectedCable" class="space-y-4">
+          <div v-if="selectedCable">
+            <div class="flex items-center gap-1 mb-4 bg-gray-100 dark:bg-gray-800 rounded-lg p-1 w-fit">
+              <button @click="switchDetailTab('info')" :class="detailTab === 'info' ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-sm' : 'text-gray-500 dark:text-gray-400'" class="px-3 py-1.5 text-xs font-medium rounded-md transition cursor-pointer">Details</button>
+              <button @click="switchDetailTab('work')" :class="detailTab === 'work' ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-sm' : 'text-gray-500 dark:text-gray-400'" class="px-3 py-1.5 text-xs font-medium rounded-md transition cursor-pointer">Work history</button>
+            </div>
+            <div v-if="detailTab === 'info'" class="space-y-4">
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
                 <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Run</p>
@@ -694,6 +760,53 @@ async function confirmDelete() {
                 fit-to-markers
                 height="200px"
               />
+            </div>
+            </div>
+
+            <!-- Work history -->
+            <div v-else class="space-y-4">
+              <div v-if="maintenanceLoading" class="flex justify-center py-8">
+                <div class="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+              </div>
+              <div v-else>
+                <p v-if="maintenanceError" class="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded-lg px-3 py-2">{{ maintenanceError }}</p>
+                <div v-if="maintenanceLogs.length === 0" class="text-center py-8">
+                  <p class="text-gray-400 dark:text-gray-500 text-sm">No work recorded for this cable yet.</p>
+                </div>
+                <div v-else class="space-y-2">
+                  <div v-for="l in maintenanceLogs" :key="l.id" class="bg-gray-50 dark:bg-gray-800 rounded-lg p-3 flex items-start gap-3">
+                    <span class="px-2 py-0.5 rounded-full text-xs font-medium capitalize bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">{{ l.action }}</span>
+                    <div class="flex-1 min-w-0">
+                      <p class="text-sm text-gray-700 dark:text-gray-300">{{ l.notes || 'No notes' }}</p>
+                      <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">{{ l.performedByFullName }} · {{ formatDateTime(l.workedAt) }}</p>
+                    </div>
+                    <Can permission="maintenance.delete">
+                      <button @click="removeMaintenance(l.id)" class="text-xs text-red-500 hover:underline cursor-pointer">Remove</button>
+                    </Can>
+                  </div>
+                </div>
+              </div>
+              <Can permission="maintenance.create">
+                <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
+                  <p class="text-xs font-semibold text-gray-400 dark:text-gray-500 mb-2">Record work</p>
+                  <div class="flex flex-wrap items-end gap-2">
+                    <div>
+                      <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Action</p>
+                      <select v-model="maintenanceForm.action" class="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm cursor-pointer">
+                        <option value="installed">Installed</option>
+                        <option value="maintained">Maintained</option>
+                        <option value="repaired">Repaired</option>
+                        <option value="inspected">Inspected</option>
+                      </select>
+                    </div>
+                    <div class="flex-1 min-w-[160px]">
+                      <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Notes</p>
+                      <input v-model="maintenanceForm.notes" type="text" placeholder="Takeaways for the next person…" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm" />
+                    </div>
+                    <button @click="addMaintenance" :disabled="maintenanceSaving" class="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition cursor-pointer disabled:opacity-50">{{ maintenanceSaving ? 'Saving…' : 'Add' }}</button>
+                  </div>
+                </div>
+              </Can>
             </div>
 
             <div class="flex gap-3 pt-2">
