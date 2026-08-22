@@ -1,5 +1,5 @@
 export type DeviceStatus = 'in_stock' | 'installed' | 'maintenance' | 'retired'
-export type CableStatus = 'planned' | 'installed' | 'active' | 'retired'
+export type CableStatus = 'in_stock' | 'installed' | 'active' | 'retired'
 
 export interface Device {
   id: number
@@ -11,8 +11,6 @@ export interface Device {
   description: string | null
   gpsLat: number | null
   gpsLng: number | null
-  customerId: number | null
-  customerFullName: string | null
   installedAt: string | null
   costCents: number | null
   createdAt: string
@@ -32,8 +30,6 @@ export interface Cable {
   toLng: number | null
   description: string | null
   status: CableStatus
-  customerId: number | null
-  customerFullName: string | null
   installedAt: string | null
   costCents: number | null
   createdAt: string
@@ -66,7 +62,7 @@ export interface DeviceStats {
 
 export interface CableStats {
   total: number
-  planned: number
+  inStock: number
   installed: number
   active: number
   retired: number
@@ -81,7 +77,6 @@ export interface CreateDevicePayload {
   description: string | null
   gpsLat: number | null
   gpsLng: number | null
-  customerId: number | null
   installedAt: string | null
   costCents: number | null
 }
@@ -95,7 +90,6 @@ export interface UpdateDevicePayload {
   description?: string | null
   gpsLat?: number | null
   gpsLng?: number | null
-  customerId?: number | null
   installedAt?: string | null
   costCents?: number | null
 }
@@ -103,7 +97,7 @@ export interface UpdateDevicePayload {
 export interface CreateCablePayload {
   cableCode: string
   type: string
-  lengthMeters: number
+  lengthMeters?: number | null
   fromLabel: string
   toLabel: string
   fromLat: number | null
@@ -112,7 +106,6 @@ export interface CreateCablePayload {
   toLng: number | null
   description: string | null
   status: CableStatus
-  customerId: number | null
   installedAt: string | null
   costCents: number | null
 }
@@ -120,7 +113,7 @@ export interface CreateCablePayload {
 export interface UpdateCablePayload {
   cableCode?: string
   type?: string
-  lengthMeters?: number
+  lengthMeters?: number | null
   fromLabel?: string
   toLabel?: string
   fromLat?: number | null
@@ -129,7 +122,6 @@ export interface UpdateCablePayload {
   toLng?: number | null
   description?: string | null
   status?: CableStatus
-  customerId?: number | null
   installedAt?: string | null
   costCents?: number | null
 }

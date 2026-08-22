@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { getDevices, getDeviceStats, createDevice, updateDevice, deleteDevice } from '@/services/network.service'
-import { getCustomers } from '@/services/customer.service'
 import { formatPrice } from '@/types/plan.types'
 import { formatDateTime } from '@/utils/format'
 import { deviceStatusColor, deviceTypeColor, DEVICE_STATUS_LABELS, DEVICE_TYPES } from '@/utils/network'
@@ -11,7 +10,6 @@ import Can from '@/components/Can.vue'
 import FieldTip from '@/components/FieldTip.vue'
 import MapView, { type MapMarker } from '@/components/MapView.vue'
 import type { Device, DeviceStatus } from '@/types/network.types'
-import type { CustomerSummary } from '@/types/customer.types'
 import type { CreateDevicePayload, UpdateDevicePayload } from '@/types/network.types'
 
 const toast = useToastStore()
@@ -34,10 +32,11 @@ const sortDir = ref<'asc' | 'desc'>('desc')
 
 const stats = ref({ total: 0, inStock: 0, installed: 0, maintenance: 0, retired: 0 })
 
-// Customers for the optional link dropdown
-const customers = ref<CustomerSummary[]>([])
-
 // ── Form modal ──
+const CUSTOM_TYPE = '__custom__'
+const customTypeName = ref('')
+const isCustomType = computed(() => form.value.type === CUSTOM_TYPE)
+
 const showForm = ref(false)
 const formMode = ref<'create' | 'edit'>('create')
 const editingId = ref<number | null>(null)
@@ -53,7 +52,6 @@ const form = ref({
   description: '',
   gpsLat: null as number | null,
   gpsLng: null as number | null,
-  customerId: null as number | null,
   installedAt: '',
   costCents: null as number | null,
 })
@@ -121,15 +119,6 @@ async function fetchStats() {
   }
 }
 
-async function fetchCustomers() {
-  try {
-    const res = await getCustomers(1, 100, undefined, 'fullName', false, 'all')
-    customers.value = res.items
-  } catch {
-    customers.value = []
-  }
-}
-
 async function refresh() {
   if (refreshing.value) return
   refreshing.value = true
@@ -139,7 +128,6 @@ async function refresh() {
 onMounted(() => {
   fetchDevices()
   fetchStats()
-  fetchCustomers()
 })
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
@@ -200,12 +188,21 @@ function statusBadge(status: string): string {
 }
 
 // ── Form ──
+function todayStr(): string {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
 function resetForm() {
   form.value = {
     deviceCode: '', type: 'FAT', model: '', serialNumber: '',
     status: 'in_stock', description: '', gpsLat: null, gpsLng: null,
-    customerId: null, installedAt: '', costCents: null,
+    installedAt: todayStr(), costCents: null,
   }
+  customTypeName.value = ''
 }
 
 function openCreate() {
@@ -220,19 +217,20 @@ function openCreate() {
 function openEdit(d: Device) {
   formMode.value = 'edit'
   editingId.value = d.id
+  const known = DEVICE_TYPES.some(t => t.toLowerCase() === d.type.toLowerCase())
   form.value = {
     deviceCode: d.deviceCode,
-    type: d.type,
+    type: known ? d.type : CUSTOM_TYPE,
     model: d.model ?? '',
     serialNumber: d.serialNumber ?? '',
     status: d.status,
     description: d.description ?? '',
     gpsLat: d.gpsLat,
     gpsLng: d.gpsLng,
-    customerId: d.customerId,
-    installedAt: d.installedAt ? d.installedAt.slice(0, 10) : '',
+    installedAt: d.installedAt ? d.installedAt.slice(0, 10) : todayStr(),
     costCents: d.costCents,
   }
+  customTypeName.value = known ? '' : d.type
   formError.value = ''
   formValidation.value = {}
   showForm.value = true
@@ -248,10 +246,14 @@ function onMapSelect(p: { lat: number; lng: number }) {
   form.value.gpsLng = Number(p.lng.toFixed(6))
 }
 
+function effectiveType(): string {
+  return form.value.type === CUSTOM_TYPE ? customTypeName.value.trim() : form.value.type.trim()
+}
+
 function validateForm(): boolean {
   const v: Record<string, string> = {}
   if (!form.value.deviceCode.trim()) v.deviceCode = 'Device code is required'
-  if (!form.value.type.trim()) v.type = 'Device type is required'
+  if (!effectiveType()) v.type = 'Device type is required'
   formValidation.value = v
   return Object.keys(v).length === 0
 }
@@ -267,14 +269,13 @@ async function submitForm() {
     if (formMode.value === 'create') {
       const payload: CreateDevicePayload = {
         deviceCode: form.value.deviceCode.trim(),
-        type: form.value.type.trim(),
+        type: effectiveType(),
         model: form.value.model || null,
         serialNumber: form.value.serialNumber || null,
         status: form.value.status,
         description: form.value.description || null,
         gpsLat: form.value.gpsLat,
         gpsLng: form.value.gpsLng,
-        customerId: form.value.customerId,
         installedAt,
         costCents,
       }
@@ -285,14 +286,13 @@ async function submitForm() {
     } else if (editingId.value != null) {
       const payload: UpdateDevicePayload = {
         deviceCode: form.value.deviceCode.trim(),
-        type: form.value.type.trim(),
+        type: effectiveType(),
         model: form.value.model || null,
         serialNumber: form.value.serialNumber || null,
         status: form.value.status,
         description: form.value.description || null,
         gpsLat: form.value.gpsLat,
         gpsLng: form.value.gpsLng,
-        customerId: form.value.customerId,
         installedAt,
         costCents,
       }
@@ -330,11 +330,13 @@ function editFromDetail() {
 function openDelete(d: Device) {
   deleteTarget.value = d
   deleteError.value = ''
+  showDelete.value = true
 }
 const deleteError = ref('')
 function cancelDelete() {
   deleteTarget.value = null
   deleteError.value = ''
+  showDelete.value = false
 }
 async function confirmDelete() {
   if (!deleteTarget.value) return
@@ -456,7 +458,6 @@ async function confirmDelete() {
               <th @click="toggleSort('type')" class="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-400 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition whitespace-nowrap">Type <span class="text-xs ml-1">{{ sortIcon('type') }}</span></th>
               <th class="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-400 whitespace-nowrap hidden md:table-cell">Model / Serial</th>
               <th @click="toggleSort('status')" class="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-400 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition whitespace-nowrap">Status <span class="text-xs ml-1">{{ sortIcon('status') }}</span></th>
-              <th class="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-400 whitespace-nowrap hidden lg:table-cell">Customer</th>
               <th class="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-400 whitespace-nowrap hidden xl:table-cell">Cost</th>
               <th class="px-4 py-3 text-right font-semibold text-gray-600 dark:text-gray-400 whitespace-nowrap">Actions</th>
             </tr>
@@ -478,7 +479,6 @@ async function confirmDelete() {
               <td class="px-4 py-3">
                 <span :class="statusBadge(d.status)" class="px-2 py-0.5 rounded-full text-xs font-medium">{{ DEVICE_STATUS_LABELS[d.status] ?? d.status }}</span>
               </td>
-              <td class="px-4 py-3 text-gray-600 dark:text-gray-400 hidden lg:table-cell">{{ d.customerFullName || '—' }}</td>
               <td class="px-4 py-3 text-gray-600 dark:text-gray-400 hidden xl:table-cell">{{ d.costCents != null ? formatPrice(d.costCents) : '—' }}</td>
               <td class="px-4 py-3">
                 <div class="flex items-center justify-end gap-1.5">
@@ -527,30 +527,51 @@ async function confirmDelete() {
 
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Device Code *</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Device Code *</label>
+                <FieldTip text="A short unique code for this device, e.g. FAT-001 or AP-014." />
+              </div>
               <input v-model="form.deviceCode" type="text" placeholder="FAT-001"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
               <p v-if="formValidation.deviceCode" class="text-xs text-red-500 mt-1">{{ formValidation.deviceCode }}</p>
             </div>
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Type *</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Type *</label>
+                <FieldTip text="Kind of device — FAT, ATB, AP, Router, Switch, OLT… or pick Custom to type your own." />
+              </div>
               <select v-model="form.type"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition cursor-pointer border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100">
                 <option v-for="t in DEVICE_TYPES" :key="t" :value="t">{{ t }}</option>
+                <option :value="CUSTOM_TYPE">Custom…</option>
               </select>
+              <div v-if="isCustomType" class="mt-2">
+                <input v-model="customTypeName" type="text" placeholder="Custom type name"
+                  class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
+              </div>
+              <p v-if="formValidation.type" class="text-xs text-red-500 mt-1">{{ formValidation.type }}</p>
             </div>
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Model</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Model</label>
+                <FieldTip text="Hardware model / manufacturer reference, e.g. Ubiquiti Rocket M5." />
+              </div>
               <input v-model="form.model" type="text" placeholder="Model"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
             </div>
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Serial Number</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Serial Number</label>
+                <FieldTip text="Device serial number from the manufacturer label, for inventory tracking." />
+              </div>
               <input v-model="form.serialNumber" type="text" placeholder="SN"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
             </div>
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Status</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Status</label>
+                <FieldTip text="New devices start In stock. Move to Installed once serving a connection, Maintenance for servicing, Retired when decommissioned." />
+              </div>
               <select v-model="form.status"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition cursor-pointer border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100">
                 <option value="in_stock">In stock</option>
@@ -560,20 +581,18 @@ async function confirmDelete() {
               </select>
             </div>
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Cost (optional)</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Cost (optional)</label>
+                <FieldTip text="Purchase cost in your currency. Used for network investment reporting." />
+              </div>
               <input v-model.number="form.costCents" type="number" min="0" step="0.01" placeholder="0.00"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
             </div>
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Customer (optional)</label>
-              <select v-model="form.customerId"
-                class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition cursor-pointer border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100">
-                <option :value="null">— None —</option>
-                <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.fullName }} ({{ c.customerCode }})</option>
-              </select>
-            </div>
-            <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Installed At</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Installed At</label>
+                <FieldTip text="Defaults to today. Change it if the device was installed on another date." />
+              </div>
               <input v-model="form.installedAt" type="date"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
             </div>
@@ -632,10 +651,6 @@ async function confirmDelete() {
               <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
                 <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Serial Number</p>
                 <p class="font-medium text-gray-800 dark:text-gray-100 text-sm">{{ selectedDevice.serialNumber || '—' }}</p>
-              </div>
-              <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
-                <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Customer</p>
-                <p class="font-medium text-gray-800 dark:text-gray-100 text-sm">{{ selectedDevice.customerFullName || '—' }}</p>
               </div>
               <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
                 <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Cost</p>

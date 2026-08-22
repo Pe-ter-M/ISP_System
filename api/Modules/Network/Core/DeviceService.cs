@@ -24,11 +24,10 @@ public class DeviceService : IDeviceService
     {
         _log.LogDebug("Getting devices page {Page} size {PageSize}", page, pageSize);
         var result = await _repo.GetDevicesAsync(page, pageSize, search, type, status, sortBy, sortDesc);
-        var names = await _repo.ResolveCustomerNamesAsync(result.Items.Where(d => d.CustomerId.HasValue).Select(d => d.CustomerId!.Value));
 
         return new PaginatedResponse<DeviceResponse>
         {
-            Items = result.Items.Select(d => MapToResponse(d, names)).ToList(),
+            Items = result.Items.Select(MapToResponse).ToList(),
             TotalCount = result.TotalCount,
             Page = result.Page,
             PageSize = result.PageSize,
@@ -41,8 +40,7 @@ public class DeviceService : IDeviceService
         if (device == null)
             throw new NotFoundException($"Device with ID {id} not found");
 
-        var names = await _repo.ResolveCustomerNamesAsync(device.CustomerId.HasValue ? new[] { device.CustomerId.Value } : Array.Empty<int>());
-        return MapToResponse(device, names);
+        return MapToResponse(device);
     }
 
     public async Task<DeviceResponse> CreateAsync(CreateDeviceRequest request)
@@ -70,7 +68,6 @@ public class DeviceService : IDeviceService
             Description = request.Description,
             GpsLat = request.GpsLat,
             GpsLng = request.GpsLng,
-            CustomerId = request.CustomerId,
             InstalledAt = request.InstalledAt,
             CostCents = request.CostCents,
             CreatedAt = now,
@@ -78,8 +75,7 @@ public class DeviceService : IDeviceService
         };
 
         var created = await _repo.CreateDeviceAsync(device);
-        var names = await _repo.ResolveCustomerNamesAsync(created.CustomerId.HasValue ? new[] { created.CustomerId.Value } : Array.Empty<int>());
-        return MapToResponse(created, names);
+        return MapToResponse(created);
     }
 
     public async Task<DeviceResponse> UpdateAsync(int id, UpdateDeviceRequest request)
@@ -107,14 +103,12 @@ public class DeviceService : IDeviceService
         if (request.Description != null) device.Description = request.Description;
         if (request.GpsLat.HasValue) device.GpsLat = request.GpsLat;
         if (request.GpsLng.HasValue) device.GpsLng = request.GpsLng;
-        if (request.CustomerId.HasValue) device.CustomerId = request.CustomerId;
         if (request.InstalledAt.HasValue) device.InstalledAt = request.InstalledAt;
         if (request.CostCents.HasValue) device.CostCents = request.CostCents;
         device.UpdatedAt = DateTime.UtcNow;
 
         var updated = await _repo.UpdateDeviceAsync(device);
-        var names = await _repo.ResolveCustomerNamesAsync(updated.CustomerId.HasValue ? new[] { updated.CustomerId.Value } : Array.Empty<int>());
-        return MapToResponse(updated, names);
+        return MapToResponse(updated);
     }
 
     public async Task DeleteAsync(int id)
@@ -129,7 +123,7 @@ public class DeviceService : IDeviceService
         return await _repo.GetDeviceStatsAsync();
     }
 
-    private static DeviceResponse MapToResponse(Device d, IReadOnlyDictionary<int, string> names)
+    private static DeviceResponse MapToResponse(Device d)
     {
         return new DeviceResponse
         {
@@ -142,8 +136,6 @@ public class DeviceService : IDeviceService
             Description = d.Description,
             GpsLat = d.GpsLat,
             GpsLng = d.GpsLng,
-            CustomerId = d.CustomerId,
-            CustomerFullName = d.CustomerId.HasValue && names.TryGetValue(d.CustomerId.Value, out var n) ? n : null,
             InstalledAt = d.InstalledAt,
             CostCents = d.CostCents,
             CreatedAt = d.CreatedAt,

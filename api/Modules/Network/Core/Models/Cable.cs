@@ -41,12 +41,9 @@ public class Cable
     [Column("description")]
     public string? Description { get; set; }
 
-    /// <summary>planned | installed | active | retired</summary>
+    /// <summary>in_stock | installed | active | retired</summary>
     [Column("status")]
-    public string Status { get; set; } = "planned";
-
-    [Column("customer_id")]
-    public int? CustomerId { get; set; }
+    public string Status { get; set; } = "in_stock";
 
     [Column("installed_at")]
     public DateTime? InstalledAt { get; set; }

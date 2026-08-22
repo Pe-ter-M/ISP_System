@@ -203,23 +203,12 @@ public class NetworkRepository : INetworkRepository
     public async Task<CableStatsResponse> GetCableStatsAsync()
     {
         var total = await _db.Cables.CountAsync();
-        var planned = await _db.Cables.CountAsync(c => c.Status == "planned");
+        var inStock = await _db.Cables.CountAsync(c => c.Status == "in_stock");
         var installed = await _db.Cables.CountAsync(c => c.Status == "installed");
         var active = await _db.Cables.CountAsync(c => c.Status == "active");
         var retired = await _db.Cables.CountAsync(c => c.Status == "retired");
 
-        return new CableStatsResponse(total, planned, installed, active, retired);
-    }
-
-    public async Task<Dictionary<int, string>> ResolveCustomerNamesAsync(IEnumerable<int> customerIds)
-    {
-        var ids = customerIds.Distinct().ToList();
-        if (ids.Count == 0) return new Dictionary<int, string>();
-
-        return await _db.Customers.AsNoTracking()
-            .Include(c => c.User)
-            .Where(c => ids.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, c => c.User != null ? c.User.FullName : $"Customer #{c.Id}");
+        return new CableStatsResponse(total, inStock, installed, active, retired);
     }
 
     public async Task<NetworkMapResponse> GetNetworkMapDataAsync()

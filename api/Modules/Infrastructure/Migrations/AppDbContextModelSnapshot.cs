@@ -246,10 +246,6 @@ namespace InternetProvider.Api.Modules.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("created_by");
 
-                    b.Property<int?>("CustomerId")
-                        .HasColumnType("integer")
-                        .HasColumnName("customer_id");
-
                     b.Property<string>("Description")
                         .HasColumnType("text")
                         .HasColumnName("description");
@@ -331,10 +327,6 @@ namespace InternetProvider.Api.Modules.Infrastructure.Migrations
                     b.Property<int?>("CreatedBy")
                         .HasColumnType("integer")
                         .HasColumnName("created_by");
-
-                    b.Property<int?>("CustomerId")
-                        .HasColumnType("integer")
-                        .HasColumnName("customer_id");
 
                     b.Property<string>("Description")
                         .HasColumnType("text")

@@ -3,6 +3,7 @@ import { ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue'
 import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useThemeStore } from '@/stores/theme.store'
+import { useCompanyInfo } from '@/composables/useCompanyInfo'
 import { MAP_CONFIG } from '@/config/map.config'
 import { searchPlaces } from '@/services/geocode.service'
 import type { PlaceSearchResult } from '@/services/geocode.service'
@@ -58,6 +59,7 @@ const emit = defineEmits<{
 }>()
 
 const theme = useThemeStore()
+const { officeLocation } = useCompanyInfo()
 const container = ref<HTMLDivElement | null>(null)
 
 // Leaflet map instances are class objects — use shallowRef so Vue's ref unwrap
@@ -229,8 +231,16 @@ function toggleFullscreen() {
 
 onMounted(() => {
   if (!container.value) return
+
+  // When no location is provided (picking a new one), centre on the office
+  // rather than the default (Nairobi) so staff start near home base.
+  const office = officeLocation.value
+  const center: [number, number] = [
+    props.lat ?? office?.lat ?? MAP_CONFIG.defaultCenter.lat,
+    props.lng ?? office?.lng ?? MAP_CONFIG.defaultCenter.lng,
+  ]
   map.value = L.map(container.value, {
-    center: [props.lat ?? MAP_CONFIG.defaultCenter.lat, props.lng ?? MAP_CONFIG.defaultCenter.lng],
+    center,
     zoom: props.zoom,
     attributionControl: false,
     zoomControl: false,
@@ -250,6 +260,19 @@ onMounted(() => {
       selectPoint({ lat: e.latlng.lat, lng: e.latlng.lng })
     })
   }
+
+  // Settings load asynchronously — if the office coordinates arrive after this
+  // map mounted and there's no fixed location yet, glide to the office.
+  const hasFixedLocation = () =>
+    props.lat != null || props.lng != null || props.markers.length > 0 || props.polylines.length > 0
+  watch(
+    () => officeLocation.value,
+    (off) => {
+      if (!map.value || hasFixedLocation()) return
+      if (off) map.value.setView([off.lat, off.lng], props.zoom)
+    },
+  )
+
   // Modal animations can leave the map mis-sized — re-measure once settled
   setTimeout(() => { map.value?.invalidateSize() }, 300)
 })

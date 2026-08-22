@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { getCables, getCableStats, createCable, updateCable, deleteCable } from '@/services/network.service'
-import { getCustomers } from '@/services/customer.service'
 import { formatPrice } from '@/types/plan.types'
 import { formatDateTime } from '@/utils/format'
 import { cableStatusColor, CABLE_STATUS_LABELS, CABLE_TYPES } from '@/utils/network'
@@ -10,7 +9,6 @@ import Can from '@/components/Can.vue'
 import FieldTip from '@/components/FieldTip.vue'
 import MapView, { type MapMarker, type MapPolyline } from '@/components/MapView.vue'
 import type { Cable, CableStatus } from '@/types/network.types'
-import type { CustomerSummary } from '@/types/customer.types'
 import type { CreateCablePayload, UpdateCablePayload } from '@/types/network.types'
 
 const toast = useToastStore()
@@ -30,11 +28,13 @@ const statusFilter = ref<'all' | CableStatus>('all')
 const sortField = ref<string>('code')
 const sortDir = ref<'asc' | 'desc'>('desc')
 
-const stats = ref({ total: 0, planned: 0, installed: 0, active: 0, retired: 0 })
-
-const customers = ref<CustomerSummary[]>([])
+const stats = ref({ total: 0, inStock: 0, installed: 0, active: 0, retired: 0 })
 
 // ── Form modal ──
+const CUSTOM_TYPE = '__custom__'
+const customTypeName = ref('')
+const isCustomType = computed(() => form.value.type === CUSTOM_TYPE)
+
 const showForm = ref(false)
 const formMode = ref<'create' | 'edit'>('create')
 const editingId = ref<number | null>(null)
@@ -44,7 +44,7 @@ const formValidation = ref<Record<string, string>>({})
 const form = ref({
   cableCode: '',
   type: 'DSS',
-  lengthMeters: 1000,
+  lengthMeters: 0,
   fromLabel: '',
   toLabel: '',
   fromLat: null as number | null,
@@ -52,8 +52,7 @@ const form = ref({
   toLat: null as number | null,
   toLng: null as number | null,
   description: '',
-  status: 'planned' as CableStatus,
-  customerId: null as number | null,
+  status: 'in_stock' as CableStatus,
   installedAt: '',
   costCents: null as number | null,
 })
@@ -122,15 +121,6 @@ async function fetchStats() {
   }
 }
 
-async function fetchCustomers() {
-  try {
-    const res = await getCustomers(1, 100, undefined, 'fullName', false, 'all')
-    customers.value = res.items
-  } catch {
-    customers.value = []
-  }
-}
-
 async function refresh() {
   if (refreshing.value) return
   refreshing.value = true
@@ -140,7 +130,6 @@ async function refresh() {
 onMounted(() => {
   fetchCables()
   fetchStats()
-  fetchCustomers()
 })
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
@@ -192,7 +181,7 @@ function errMsg(e: unknown, fallback: string): string {
 
 function statusBadge(status: string): string {
   switch (status) {
-    case 'planned': return 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
+    case 'in_stock': return 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
     case 'installed': return 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
     case 'active': return 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
     case 'retired': return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
@@ -205,12 +194,21 @@ function fmtLength(m: number): string {
 }
 
 // ── Form ──
+function todayStr(): string {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
 function resetForm() {
   form.value = {
-    cableCode: '', type: 'DSS', lengthMeters: 1000, fromLabel: '', toLabel: '',
+    cableCode: '', type: 'DSS', lengthMeters: 0, fromLabel: '', toLabel: '',
     fromLat: null, fromLng: null, toLat: null, toLng: null,
-    description: '', status: 'planned', customerId: null, installedAt: '', costCents: null,
+    description: '', status: 'in_stock', installedAt: todayStr(), costCents: null,
   }
+  customTypeName.value = ''
 }
 
 function openCreate() {
@@ -225,9 +223,10 @@ function openCreate() {
 function openEdit(c: Cable) {
   formMode.value = 'edit'
   editingId.value = c.id
+  const known = CABLE_TYPES.some(t => t.toLowerCase() === c.type.toLowerCase())
   form.value = {
     cableCode: c.cableCode,
-    type: c.type,
+    type: known ? c.type : CUSTOM_TYPE,
     lengthMeters: c.lengthMeters,
     fromLabel: c.fromLabel,
     toLabel: c.toLabel,
@@ -237,10 +236,10 @@ function openEdit(c: Cable) {
     toLng: c.toLng,
     description: c.description ?? '',
     status: c.status,
-    customerId: c.customerId,
-    installedAt: c.installedAt ? c.installedAt.slice(0, 10) : '',
+    installedAt: c.installedAt ? c.installedAt.slice(0, 10) : todayStr(),
     costCents: c.costCents,
   }
+  customTypeName.value = known ? '' : c.type
   formError.value = ''
   formValidation.value = {}
   showForm.value = true
@@ -260,11 +259,14 @@ function onToSelect(p: { lat: number; lng: number }) {
   form.value.toLng = Number(p.lng.toFixed(6))
 }
 
+function effectiveType(): string {
+  return form.value.type === CUSTOM_TYPE ? customTypeName.value.trim() : form.value.type.trim()
+}
+
 function validateForm(): boolean {
   const v: Record<string, string> = {}
   if (!form.value.cableCode.trim()) v.cableCode = 'Cable code is required'
-  if (!form.value.type.trim()) v.type = 'Cable type is required'
-  if (!form.value.lengthMeters || form.value.lengthMeters <= 0) v.lengthMeters = 'Length must be greater than 0'
+  if (!effectiveType()) v.type = 'Cable type is required'
   formValidation.value = v
   return Object.keys(v).length === 0
 }
@@ -280,8 +282,8 @@ async function submitForm() {
     if (formMode.value === 'create') {
       const payload: CreateCablePayload = {
         cableCode: form.value.cableCode.trim(),
-        type: form.value.type.trim(),
-        lengthMeters: Number(form.value.lengthMeters),
+        type: effectiveType(),
+        lengthMeters: form.value.lengthMeters || 0,
         fromLabel: form.value.fromLabel.trim(),
         toLabel: form.value.toLabel.trim(),
         fromLat: form.value.fromLat,
@@ -290,7 +292,6 @@ async function submitForm() {
         toLng: form.value.toLng,
         description: form.value.description || null,
         status: form.value.status,
-        customerId: form.value.customerId,
         installedAt,
         costCents,
       }
@@ -301,8 +302,8 @@ async function submitForm() {
     } else if (editingId.value != null) {
       const payload: UpdateCablePayload = {
         cableCode: form.value.cableCode.trim(),
-        type: form.value.type.trim(),
-        lengthMeters: Number(form.value.lengthMeters),
+        type: effectiveType(),
+        lengthMeters: form.value.lengthMeters || 0,
         fromLabel: form.value.fromLabel.trim(),
         toLabel: form.value.toLabel.trim(),
         fromLat: form.value.fromLat,
@@ -311,7 +312,6 @@ async function submitForm() {
         toLng: form.value.toLng,
         description: form.value.description || null,
         status: form.value.status,
-        customerId: form.value.customerId,
         installedAt,
         costCents,
       }
@@ -349,10 +349,12 @@ function editFromDetail() {
 function openDelete(c: Cable) {
   deleteTarget.value = c
   deleteError.value = ''
+  showDelete.value = true
 }
 function cancelDelete() {
   deleteTarget.value = null
   deleteError.value = ''
+  showDelete.value = false
 }
 async function confirmDelete() {
   if (!deleteTarget.value) return
@@ -397,7 +399,7 @@ async function confirmDelete() {
         <select v-model="statusFilter" @change="onFilterChange"
           class="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm cursor-pointer">
           <option value="all">All statuses</option>
-          <option value="planned">Planned</option>
+          <option value="in_stock">In stock</option>
           <option value="installed">Installed</option>
           <option value="active">Active</option>
           <option value="retired">Retired</option>
@@ -434,8 +436,8 @@ async function confirmDelete() {
         <p class="text-2xl font-bold text-gray-800 dark:text-gray-100 mt-1">{{ stats.total }}</p>
       </div>
       <div class="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-4">
-        <p class="text-xs font-medium text-gray-400 dark:text-gray-500">Planned</p>
-        <p class="text-2xl font-bold text-gray-500 dark:text-gray-400 mt-1">{{ stats.planned }}</p>
+        <p class="text-xs font-medium text-gray-400 dark:text-gray-500">In Stock</p>
+        <p class="text-2xl font-bold text-gray-500 dark:text-gray-400 mt-1">{{ stats.inStock }}</p>
       </div>
       <div class="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-4">
         <p class="text-xs font-medium text-gray-400 dark:text-gray-500">Installed</p>
@@ -536,56 +538,74 @@ async function confirmDelete() {
 
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Cable Code *</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Cable Code *</label>
+                <FieldTip text="A short unique code for this cable run, e.g. DSS-001 or FBR-003." />
+              </div>
               <input v-model="form.cableCode" type="text" placeholder="DSS-001"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
               <p v-if="formValidation.cableCode" class="text-xs text-red-500 mt-1">{{ formValidation.cableCode }}</p>
             </div>
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Type *</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Type *</label>
+                <FieldTip text="Cable kind — DSS, Fiber, Copper… or pick Custom to type your own." />
+              </div>
               <select v-model="form.type"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition cursor-pointer border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100">
                 <option v-for="t in CABLE_TYPES" :key="t" :value="t">{{ t }}</option>
+                <option :value="CUSTOM_TYPE">Custom…</option>
               </select>
+              <div v-if="isCustomType" class="mt-2">
+                <input v-model="customTypeName" type="text" placeholder="Custom type name"
+                  class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
+              </div>
+              <p v-if="formValidation.type" class="text-xs text-red-500 mt-1">{{ formValidation.type }}</p>
             </div>
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Length (meters) *</label>
-              <input v-model.number="form.lengthMeters" type="number" min="1"
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Length (meters)</label>
+                <FieldTip text="Run length in meters — optional, starts at 0. Leave it if you don't know yet." />
+              </div>
+              <input v-model.number="form.lengthMeters" type="number" min="0" placeholder="0"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
-              <p v-if="formValidation.lengthMeters" class="text-xs text-red-500 mt-1">{{ formValidation.lengthMeters }}</p>
             </div>
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">From Label</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">From Label</label>
+                <FieldTip text="Where the cable starts, e.g. Office or a device code." />
+              </div>
               <input v-model="form.fromLabel" type="text" placeholder="Office"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
             </div>
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">To Label</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">To Label</label>
+                <FieldTip text="Where the cable ends, e.g. a device code or customer site." />
+              </div>
               <input v-model="form.toLabel" type="text" placeholder="FAT-001"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
             </div>
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Status</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Status</label>
+                <FieldTip text="New cables start In stock. Move to Installed when laid, Active once carrying traffic, Retired when removed." />
+              </div>
               <select v-model="form.status"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition cursor-pointer border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100">
-                <option value="planned">Planned</option>
+                <option value="in_stock">In stock</option>
                 <option value="installed">Installed</option>
                 <option value="active">Active</option>
                 <option value="retired">Retired</option>
               </select>
             </div>
             <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Cost (optional)</label>
+              <div class="flex items-center gap-1.5 mb-1">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400">Cost (optional)</label>
+                <FieldTip text="Purchase cost in your currency. Used for network investment reporting." />
+              </div>
               <input v-model.number="form.costCents" type="number" min="0" step="0.01" placeholder="0.00"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
-            </div>
-            <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Customer (optional)</label>
-              <select v-model="form.customerId"
-                class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition cursor-pointer border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100">
-                <option :value="null">— None —</option>
-                <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.fullName }} ({{ c.customerCode }})</option>
-              </select>
             </div>
             <div class="col-span-2 sm:col-span-3">
               <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Description <FieldTip text="Free text — cable type details, termination notes, etc." /></label>
@@ -652,10 +672,6 @@ async function confirmDelete() {
               <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
                 <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Run</p>
                 <p class="font-medium text-gray-800 dark:text-gray-100 text-sm">{{ selectedCable.fromLabel || 'A' }} → {{ selectedCable.toLabel || 'B' }}</p>
-              </div>
-              <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
-                <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Customer</p>
-                <p class="font-medium text-gray-800 dark:text-gray-100 text-sm">{{ selectedCable.customerFullName || '—' }}</p>
               </div>
               <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
                 <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Cost</p>

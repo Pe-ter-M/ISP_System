@@ -35,9 +35,6 @@ public class Device
     [Column("gps_lng")]
     public double? GpsLng { get; set; }
 
-    [Column("customer_id")]
-    public int? CustomerId { get; set; }
-
     [Column("installed_at")]
     public DateTime? InstalledAt { get; set; }
 

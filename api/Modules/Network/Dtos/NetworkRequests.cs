@@ -9,7 +9,6 @@ public record CreateDeviceRequest(
     string? Description,
     double? GpsLat,
     double? GpsLng,
-    int? CustomerId,
     DateTime? InstalledAt,
     long? CostCents
 );
@@ -23,7 +22,6 @@ public record UpdateDeviceRequest(
     string? Description,
     double? GpsLat,
     double? GpsLng,
-    int? CustomerId,
     DateTime? InstalledAt,
     long? CostCents
 );
@@ -31,7 +29,7 @@ public record UpdateDeviceRequest(
 public record CreateCableRequest(
     string CableCode,
     string Type,
-    int LengthMeters,
+    int? LengthMeters,
     string FromLabel,
     string ToLabel,
     double? FromLat,
@@ -40,7 +38,6 @@ public record CreateCableRequest(
     double? ToLng,
     string? Description,
     string? Status,
-    int? CustomerId,
     DateTime? InstalledAt,
     long? CostCents
 );
@@ -57,7 +54,6 @@ public record UpdateCableRequest(
     double? ToLng,
     string? Description,
     string? Status,
-    int? CustomerId,
     DateTime? InstalledAt,
     long? CostCents
 );

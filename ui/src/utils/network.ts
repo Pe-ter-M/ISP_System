@@ -37,21 +37,21 @@ export function deviceStatusColor(status: string): string {
 }
 
 export const CABLE_STATUS_COLORS: Record<string, string> = {
-  planned: '#6b7280',    // gray
-  installed: '#3b82f6',  // blue
-  active: '#22c55e',     // green
-  retired: '#ef4444',    // red
+  in_stock: '#6b7280',    // gray
+  installed: '#3b82f6',   // blue
+  active: '#22c55e',      // green
+  retired: '#ef4444',     // red
 }
 
 export const CABLE_STATUS_LABELS: Record<string, string> = {
-  planned: 'Planned',
+  in_stock: 'In stock',
   installed: 'Installed',
   active: 'Active',
   retired: 'Retired',
 }
 
 export function cableStatusColor(status: string): string {
-  return CABLE_STATUS_COLORS[status.toLowerCase()] ?? CABLE_STATUS_COLORS.planned!
+  return CABLE_STATUS_COLORS[status.toLowerCase()] ?? CABLE_STATUS_COLORS.in_stock!
 }
 
 export const DEVICE_TYPES = ['FAT', 'ATB', 'AP', 'Router', 'Switch', 'OLT', 'Other']

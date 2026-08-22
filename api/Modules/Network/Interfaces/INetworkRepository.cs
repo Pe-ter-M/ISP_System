@@ -26,9 +26,6 @@ public interface INetworkRepository
     Task<List<Cable>> GetAllCablesAsync();
     Task<CableStatsResponse> GetCableStatsAsync();
 
-    /// <summary>Resolve a map of CustomerId → full name for display.</summary>
-    Task<Dictionary<int, string>> ResolveCustomerNamesAsync(IEnumerable<int> customerIds);
-
     /// <summary>Compact data for the network map (customers with GPS, devices, cables).</summary>
     Task<NetworkMapResponse> GetNetworkMapDataAsync();
 }

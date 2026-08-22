@@ -11,8 +11,6 @@ public class DeviceResponse
     public string? Description { get; set; }
     public double? GpsLat { get; set; }
     public double? GpsLng { get; set; }
-    public int? CustomerId { get; set; }
-    public string? CustomerFullName { get; set; }
     public DateTime? InstalledAt { get; set; }
     public long? CostCents { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -33,8 +31,6 @@ public class CableResponse
     public double? ToLng { get; set; }
     public string? Description { get; set; }
     public string Status { get; set; } = string.Empty;
-    public int? CustomerId { get; set; }
-    public string? CustomerFullName { get; set; }
     public DateTime? InstalledAt { get; set; }
     public long? CostCents { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -51,7 +47,7 @@ public record DeviceStatsResponse(
 
 public record CableStatsResponse(
     int Total,
-    int Planned,
+    int InStock,
     int Installed,
     int Active,
     int Retired
