@@ -160,6 +160,35 @@ function statusDot(s: string) {
   }
 }
 
+/** Installation progress shown on the customer list. */
+function installationLabel(status: string | null | undefined): string {
+  switch (status) {
+    case 'completed': return 'Done'
+    case 'in_progress': return 'In progress'
+    case 'assigned': return 'Scheduled'
+    case 'cancelled': return 'Cancelled'
+    default: return 'Not yet'
+  }
+}
+function installationClass(status: string | null | undefined): string {
+  switch (status) {
+    case 'completed': return 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
+    case 'in_progress': return 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
+    case 'assigned': return 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300'
+    case 'cancelled': return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
+    default: return 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
+  }
+}
+function installationDot(status: string | null | undefined): string {
+  switch (status) {
+    case 'completed': return 'bg-green-500'
+    case 'in_progress': return 'bg-blue-500'
+    case 'assigned': return 'bg-indigo-500'
+    case 'cancelled': return 'bg-red-500'
+    default: return 'bg-gray-300 dark:bg-gray-600'
+  }
+}
+
 /** Human-friendly date, e.g. "5th November 2026" */
 function friendlyDate(iso: string | null | undefined): string {
   if (!iso) return '—'
@@ -526,6 +555,7 @@ function cancelDelete() {
               <th @click="toggleSort('name')" class="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-400 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition whitespace-nowrap">Customer <span class="text-xs ml-1">{{ sortIcon('name') }}</span></th>
               <th class="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-400 whitespace-nowrap hidden md:table-cell">Contact</th>
               <th @click="toggleSort('code')" class="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-400 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition whitespace-nowrap hidden lg:table-cell">Code <span class="text-xs ml-1">{{ sortIcon('code') }}</span></th>
+              <th class="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-400 whitespace-nowrap">Installation</th>
               <th class="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-400 whitespace-nowrap">Subscription</th>
               <th @click="toggleSort('status')" class="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-400 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition whitespace-nowrap">Status <span class="text-xs ml-1">{{ sortIcon('status') }}</span></th>
               <th @click="toggleSort('created')" class="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-400 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition whitespace-nowrap hidden sm:table-cell">Created <span class="text-xs ml-1">{{ sortIcon('created') }}</span></th>
@@ -556,11 +586,28 @@ function cancelDelete() {
               <td class="px-4 py-3 text-gray-600 dark:text-gray-400 font-mono text-xs hidden lg:table-cell">{{ c.customerCode }}</td>
               <td class="px-4 py-3">
                 <span class="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full"
-                  :class="c.hasActiveSubscription
-                    ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
-                    : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'">
-                  <span :class="c.hasActiveSubscription ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-600'" class="w-1.5 h-1.5 rounded-full inline-block"></span>
-                  {{ c.hasActiveSubscription ? 'Active sub' : 'No sub' }}
+                  :class="installationClass(c.installationStatus)"
+                  :title="c.installationCompletedAt ? `Completed ${friendlyDate(c.installationCompletedAt)}` : 'No completed installation yet'">
+                  <span :class="installationDot(c.installationStatus)" class="w-1.5 h-1.5 rounded-full inline-block"></span>
+                  {{ installationLabel(c.installationStatus) }}
+                </span>
+              </td>
+              <td class="px-4 py-3">
+                <span v-if="c.hasActiveSubscription"
+                  class="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300">
+                  <span class="bg-green-500 w-1.5 h-1.5 rounded-full inline-block"></span>
+                  Active sub
+                </span>
+                <span v-else-if="c.installationStatus !== 'completed'"
+                  class="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                  title="The subscription is completed after the installation is completed">
+                  <span class="bg-gray-300 dark:bg-gray-600 w-1.5 h-1.5 rounded-full inline-block"></span>
+                  After install
+                </span>
+                <span v-else
+                  class="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                  <span class="bg-gray-300 dark:bg-gray-600 w-1.5 h-1.5 rounded-full inline-block"></span>
+                  No sub
                 </span>
               </td>
               <td class="px-4 py-3">

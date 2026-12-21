@@ -20,6 +20,12 @@ public class CustomerSummaryResponse
     public string PasswordPpoe { get; set; } = string.Empty;
     public string Status { get; set; } = "active";
     public bool HasActiveSubscription { get; set; }
+
+    /// <summary>Latest relevant installation status: assigned, in_progress, completed or cancelled. Null when none exists.</summary>
+    public string? InstallationStatus { get; set; }
+    public DateTime? InstallationCompletedAt { get; set; }
+    public bool HasInstallation => !string.IsNullOrWhiteSpace(InstallationStatus);
+
     public DateTime CreatedAt { get; set; }
 }
 
@@ -43,6 +49,12 @@ public class CustomerDetailResponse
     public string Status { get; set; } = "active";
     public string? Notes { get; set; }
     public bool HasActiveSubscription { get; set; }
+
+    /// <summary>Latest relevant installation status: assigned, in_progress, completed or cancelled. Null when none exists.</summary>
+    public string? InstallationStatus { get; set; }
+    public DateTime? InstallationCompletedAt { get; set; }
+    public bool HasInstallation => !string.IsNullOrWhiteSpace(InstallationStatus);
+
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<CustomerSubscriptionDto> Subscriptions { get; set; } = new();

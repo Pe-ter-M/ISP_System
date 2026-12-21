@@ -57,3 +57,16 @@ public record UpdateCableRequest(
     DateTime? InstalledAt,
     long? CostCents
 );
+
+/// <summary>Append/edit a single post along a cable run (post-to-post tracking).</summary>
+public record CablePointRequest(
+    string? Label,
+    double Lat,
+    double Lng
+);
+
+public record UpdateCablePointRequest(
+    string? Label,
+    double? Lat,
+    double? Lng
+);

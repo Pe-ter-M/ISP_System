@@ -26,10 +26,10 @@ public class CustomerService : ICustomerService
         _audit = audit;
     }
 
-    public async Task<PaginatedResponse<CustomerSummaryResponse>> GetAllAsync(int page, int pageSize, string? search, string? sortBy, bool sortDesc, string? subscription = null)
+    public async Task<PaginatedResponse<CustomerSummaryResponse>> GetAllAsync(int page, int pageSize, string? search, string? sortBy, bool sortDesc, string? subscription = null, string? installation = null)
     {
         _log.LogDebug("Getting customers page {Page} size {PageSize}", page, pageSize);
-        var result = await _repo.GetAllAsync(page, pageSize, search, sortBy, sortDesc, subscription);
+        var result = await _repo.GetAllAsync(page, pageSize, search, sortBy, sortDesc, subscription, installation);
 
         // Resolve which of the returned customers currently hold an active subscription (one grouped query)
         var customerIds = result.Items.Select(c => c.Id).ToList();
@@ -39,6 +39,7 @@ public class CustomerService : ICustomerService
             .Distinct()
             .ToListAsync();
         var activeSet = withActiveSubscription.ToHashSet();
+        var installationStates = await GetInstallationStatesAsync(customerIds);
 
         return new PaginatedResponse<CustomerSummaryResponse>
         {
@@ -46,12 +47,42 @@ public class CustomerService : ICustomerService
             {
                 var m = MapSummary(c);
                 m.HasActiveSubscription = activeSet.Contains(c.Id);
+                if (installationStates.TryGetValue(c.Id, out var install))
+                {
+                    m.InstallationStatus = install.Status;
+                    m.InstallationCompletedAt = install.CompletedAt;
+                }
                 return m;
             }).ToList(),
             TotalCount = result.TotalCount,
             Page = result.Page,
             PageSize = result.PageSize,
         };
+    }
+
+    /// <summary>
+    /// Resolve one installation state per customer. Completed wins, then
+    /// in-progress, then assigned, otherwise the latest cancelled record.
+    /// </summary>
+    private async Task<Dictionary<int, (string Status, DateTime? CompletedAt)>> GetInstallationStatesAsync(List<int> customerIds)
+    {
+        var states = new Dictionary<int, (string Status, DateTime? CompletedAt)>();
+        if (customerIds.Count == 0) return states;
+
+        var rows = await _db.Installations.AsNoTracking()
+            .Where(i => i.CustomerId.HasValue && customerIds.Contains(i.CustomerId.Value))
+            .Select(i => new { CustomerId = i.CustomerId!.Value, i.Status, i.CompletedAt })
+            .ToListAsync();
+
+        foreach (var group in rows.GroupBy(r => r.CustomerId))
+        {
+            var chosen = group.FirstOrDefault(r => r.Status == "completed")
+                ?? group.FirstOrDefault(r => r.Status == "in_progress")
+                ?? group.FirstOrDefault(r => r.Status == "assigned")
+                ?? group.OrderByDescending(r => r.CompletedAt ?? DateTime.MinValue).First();
+            states[group.Key] = (chosen.Status, chosen.CompletedAt);
+        }
+        return states;
     }
 
     public async Task<CustomerDetailResponse> GetByIdAsync(int id)
@@ -64,6 +95,7 @@ public class CustomerService : ICustomerService
 
         var subscriptions = await _repo.GetSubscriptionsAsync(id);
         var hasActiveSubscription = await _db.Subscriptions.AnyAsync(s => s.CustomerId == id && s.Status == "active");
+        var installationStates = await GetInstallationStatesAsync(new List<int> { id });
 
         return new CustomerDetailResponse
         {
@@ -85,6 +117,8 @@ public class CustomerService : ICustomerService
             Status = c.Status,
             Notes = c.Notes,
             HasActiveSubscription = hasActiveSubscription,
+            InstallationStatus = installationStates.TryGetValue(id, out var install) ? install.Status : null,
+            InstallationCompletedAt = installationStates.TryGetValue(id, out var installDates) ? installDates.CompletedAt : null,
             CreatedAt = c.User!.CreatedAt,
             UpdatedAt = c.UpdatedAt,
             Subscriptions = subscriptions,

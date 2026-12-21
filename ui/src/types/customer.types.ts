@@ -11,6 +11,9 @@ export interface CustomerSummary {
   region: string | null
   status: string
   hasActiveSubscription?: boolean
+  installationStatus?: string | null
+  installationCompletedAt?: string | null
+  hasInstallation?: boolean
   createdAt: string
 }
 
@@ -41,6 +44,9 @@ export interface CustomerDetail {
   passwordPpoe: string
   status: string
   hasActiveSubscription?: boolean
+  installationStatus?: string | null
+  installationCompletedAt?: string | null
+  hasInstallation?: boolean
   notes: string | null
   createdAt: string
   updatedAt: string

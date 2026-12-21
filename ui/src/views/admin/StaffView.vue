@@ -742,6 +742,12 @@ function cancelDelete() {
                     class="px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-lg transition cursor-pointer">
                     View
                   </button>
+                  <Can permission="role.manage">
+                    <button @click="openPermsEditor(s)"
+                      class="px-3 py-1.5 text-xs font-medium text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/20 hover:bg-violet-100 dark:hover:bg-violet-900/40 rounded-lg transition cursor-pointer">
+                      Permissions
+                    </button>
+                  </Can>
                   <Can permission="staff.update">
                     <button @click="openEdit(s)"
                       class="px-3 py-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 rounded-lg transition cursor-pointer">
@@ -1140,7 +1146,7 @@ function cancelDelete() {
                     <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-gray-400 inline-block"></span> Revoked</span>
                   </div>
                   <div class="flex items-center gap-2">
-                    <Can permission="users.update">
+                    <Can permission="role.manage">
                       <button @click="openPermsEditor(selectedStaff)"
                         class="px-3 py-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 rounded-lg transition cursor-pointer whitespace-nowrap">
                         Edit permissions

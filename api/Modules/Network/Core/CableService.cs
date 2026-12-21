@@ -24,9 +24,14 @@ public class CableService : ICableService
         _log.LogDebug("Getting cables page {Page} size {PageSize}", page, pageSize);
         var result = await _repo.GetCablesAsync(page, pageSize, search, type, status, sortBy, sortDesc);
 
+        var pointsByCable = (await _repo.GetCablePointsForCablesAsync(result.Items.Select(c => c.Id)))
+            .GroupBy(p => p.CableId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
         return new PaginatedResponse<CableResponse>
         {
-            Items = result.Items.Select(MapToResponse).ToList(),
+            Items = result.Items.Select(c => MapToResponse(c,
+                pointsByCable.TryGetValue(c.Id, out var pts) ? pts : null)).ToList(),
             TotalCount = result.TotalCount,
             Page = result.Page,
             PageSize = result.PageSize,
@@ -39,7 +44,7 @@ public class CableService : ICableService
         if (cable == null)
             throw new NotFoundException($"Cable with ID {id} not found");
 
-        return MapToResponse(cable);
+        return MapToResponse(cable, await _repo.GetCablePointsAsync(id));
     }
 
     public async Task<CableResponse> CreateAsync(CreateCableRequest request)
@@ -128,7 +133,86 @@ public class CableService : ICableService
         return await _repo.GetCableStatsAsync();
     }
 
-    private static CableResponse MapToResponse(Cable c)
+    // ────────────────────────── Post-to-post path ──────────────────────────
+
+    public async Task<List<CablePointResponse>> GetPointsAsync(int cableId)
+    {
+        if (await _repo.GetCableByIdAsync(cableId) == null)
+            throw new NotFoundException($"Cable with ID {cableId} not found");
+        return (await _repo.GetCablePointsAsync(cableId)).Select(MapPoint).ToList();
+    }
+
+    public async Task<CablePointResponse> AddPointAsync(int cableId, CablePointRequest request)
+    {
+        var cable = await _repo.GetCableByIdAsync(cableId);
+        if (cable == null)
+            throw new NotFoundException($"Cable with ID {cableId} not found");
+
+        ValidateCoordinates(request.Lat, request.Lng);
+
+        var sequence = await _repo.GetMaxCablePointSequenceAsync(cableId) + 1;
+        var point = new CablePoint
+        {
+            CableId = cableId,
+            Sequence = sequence,
+            Label = string.IsNullOrWhiteSpace(request.Label) ? $"Post {sequence}" : request.Label.Trim(),
+            Lat = request.Lat,
+            Lng = request.Lng,
+            CreatedAt = DateTime.UtcNow,
+        };
+
+        var created = await _repo.AddCablePointAsync(point);
+        await _repo.SyncCableRouteFromPointsAsync(cableId);
+        return MapPoint(created);
+    }
+
+    public async Task<CablePointResponse> UpdatePointAsync(int pointId, UpdateCablePointRequest request)
+    {
+        var point = await _repo.GetCablePointByIdAsync(pointId);
+        if (point == null)
+            throw new NotFoundException($"Cable point with ID {pointId} not found");
+
+        if (request.Label != null) point.Label = string.IsNullOrWhiteSpace(request.Label) ? null : request.Label.Trim();
+        if (request.Lat.HasValue) point.Lat = request.Lat.Value;
+        if (request.Lng.HasValue) point.Lng = request.Lng.Value;
+        ValidateCoordinates(point.Lat, point.Lng);
+
+        var updated = await _repo.UpdateCablePointAsync(point);
+        await _repo.SyncCableRouteFromPointsAsync(point.CableId);
+        return MapPoint(updated);
+    }
+
+    public async Task DeletePointAsync(int pointId)
+    {
+        var point = await _repo.GetCablePointByIdAsync(pointId);
+        if (point == null)
+            throw new NotFoundException($"Cable point with ID {pointId} not found");
+
+        await _repo.DeleteCablePointAsync(pointId);
+        await _repo.ResequenceCablePointsAsync(point.CableId);
+        await _repo.SyncCableRouteFromPointsAsync(point.CableId);
+    }
+
+    private static void ValidateCoordinates(double lat, double lng)
+    {
+        if (lat is < -90 or > 90)
+            throw new ConflictException("Latitude must be between -90 and 90");
+        if (lng is < -180 or > 180)
+            throw new ConflictException("Longitude must be between -180 and 180");
+    }
+
+    private static CablePointResponse MapPoint(CablePoint p) => new()
+    {
+        Id = p.Id,
+        CableId = p.CableId,
+        Sequence = p.Sequence,
+        Label = p.Label,
+        Lat = p.Lat,
+        Lng = p.Lng,
+        CreatedAt = p.CreatedAt,
+    };
+
+    private static CableResponse MapToResponse(Cable c, List<CablePoint>? points = null)
     {
         return new CableResponse
         {
@@ -148,6 +232,16 @@ public class CableService : ICableService
             CostCents = c.CostCents,
             CreatedAt = c.CreatedAt,
             UpdatedAt = c.UpdatedAt,
+            Points = (points ?? new List<CablePoint>()).Select(p => new CablePointResponse
+            {
+                Id = p.Id,
+                CableId = p.CableId,
+                Sequence = p.Sequence,
+                Label = p.Label,
+                Lat = p.Lat,
+                Lng = p.Lng,
+                CreatedAt = p.CreatedAt,
+            }).ToList(),
         };
     }
 }

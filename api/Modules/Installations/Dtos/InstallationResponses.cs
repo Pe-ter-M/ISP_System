@@ -6,6 +6,9 @@ public class AttachedDeviceResponse
     public string DeviceCode { get; set; } = string.Empty;
     public string Type { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
+    public double? GpsLat { get; set; }
+    public double? GpsLng { get; set; }
+    public DateTime? InstalledAt { get; set; }
 }
 
 public class AttachedCableResponse
@@ -14,6 +17,14 @@ public class AttachedCableResponse
     public string CableCode { get; set; } = string.Empty;
     public string Type { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
+    public int LengthMeters { get; set; }
+    public double? FromLat { get; set; }
+    public double? FromLng { get; set; }
+    public double? ToLat { get; set; }
+    public double? ToLng { get; set; }
+
+    /// <summary>Number of post-to-post points recorded for the run so far.</summary>
+    public int PointsCount { get; set; }
 }
 
 public class InstallationResponse

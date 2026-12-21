@@ -488,6 +488,46 @@ namespace InternetProvider.Api.Modules.Infrastructure.Migrations
                     b.ToTable("cables");
                 });
 
+            modelBuilder.Entity("InternetProvider.Api.Modules.Network.Core.Models.CablePoint", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CableId")
+                        .HasColumnType("integer")
+                        .HasColumnName("cable_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Label")
+                        .HasColumnType("text")
+                        .HasColumnName("label");
+
+                    b.Property<double>("Lat")
+                        .HasColumnType("double precision")
+                        .HasColumnName("lat");
+
+                    b.Property<double>("Lng")
+                        .HasColumnType("double precision")
+                        .HasColumnName("lng");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CableId", "Sequence");
+
+                    b.ToTable("cable_points");
+                });
+
             modelBuilder.Entity("InternetProvider.Api.Modules.Network.Core.Models.Device", b =>
                 {
                     b.Property<int>("Id")

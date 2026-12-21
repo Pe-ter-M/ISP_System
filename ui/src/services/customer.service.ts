@@ -42,12 +42,14 @@ export async function getCustomers(
   sortBy?: string,
   sortDesc = false,
   subscription?: 'all' | 'none' | 'active',
+  installation?: 'all' | 'available',
 ): Promise<PaginatedCustomers> {
   const params: Record<string, string | number | boolean> = { page, pageSize }
   if (search) params.search = search
   if (sortBy) params.sortBy = sortBy
   if (sortDesc) params.sortDesc = true
   if (subscription && subscription !== 'all') params.subscription = subscription
+  if (installation && installation !== 'all') params.installation = installation
 
   const res = await api.get('/customers', { params })
   return res.data as PaginatedCustomers

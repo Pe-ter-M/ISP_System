@@ -13,6 +13,10 @@ public interface IInstallationService
     Task<InstallationResponse> UpdateAsync(int id, UpdateInstallationRequest request, int? updatedBy);
     Task<InstallationResponse> UpdateStatusAsync(int id, string status, int? updatedBy);
     Task<InstallationResponse> UpdateAssetsAsync(int id, List<int>? deviceIds, List<int>? cableIds, int? updatedBy);
+    Task<InstallationResponse> AttachDeviceAsync(int id, int deviceId, double? gpsLat, double? gpsLng, int? updatedBy);
+    Task<InstallationResponse> DetachDeviceAsync(int id, int deviceId, int? updatedBy);
+    Task<InstallationResponse> AttachCableAsync(int id, int cableId, double? fromLat, double? fromLng, int? updatedBy);
+    Task<InstallationResponse> DetachCableAsync(int id, int cableId, int? updatedBy);
     Task DeleteAsync(int id);
 }
 

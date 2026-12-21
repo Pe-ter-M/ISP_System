@@ -235,8 +235,12 @@ public class NetworkRepository : INetworkRepository
                 d.GpsLng))
             .ToListAsync();
 
-        var cables = await _db.Cables.AsNoTracking()
-            .Where(c => c.FromLat != null && c.FromLng != null && c.ToLat != null && c.ToLng != null)
+        var cableRows = await _db.Cables.AsNoTracking().ToListAsync();
+        var pointsByCable = (await GetCablePointsForCablesAsync(cableRows.Select(c => c.Id)))
+            .GroupBy(p => p.CableId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var cables = cableRows
             .Select(c => new NetworkMapCable(
                 c.Id,
                 c.CableCode,
@@ -247,9 +251,118 @@ public class NetworkRepository : INetworkRepository
                 c.FromLat,
                 c.FromLng,
                 c.ToLat,
-                c.ToLng))
-            .ToListAsync();
+                c.ToLng,
+                (pointsByCable.TryGetValue(c.Id, out var pts) ? pts : new List<CablePoint>())
+                    .Select(p => new NetworkMapCablePoint(p.Sequence, p.Label, p.Lat, p.Lng))
+                    .ToList()))
+            .Where(c => c.Points.Count >= 2 ||
+                        (c.FromLat != null && c.FromLng != null && c.ToLat != null && c.ToLng != null))
+            .ToList();
 
         return new NetworkMapResponse(customers, devices, cables);
+    }
+
+    // ────────────────────────── Cable points (post-to-post path) ──────────────────────────
+
+    public async Task<List<CablePoint>> GetCablePointsAsync(int cableId)
+    {
+        return await _db.CablePoints.AsNoTracking()
+            .Where(p => p.CableId == cableId)
+            .OrderBy(p => p.Sequence).ThenBy(p => p.Id)
+            .ToListAsync();
+    }
+
+    public async Task<List<CablePoint>> GetCablePointsForCablesAsync(IEnumerable<int> cableIds)
+    {
+        var ids = cableIds.Distinct().ToList();
+        if (ids.Count == 0) return new List<CablePoint>();
+        return await _db.CablePoints.AsNoTracking()
+            .Where(p => ids.Contains(p.CableId))
+            .OrderBy(p => p.CableId).ThenBy(p => p.Sequence).ThenBy(p => p.Id)
+            .ToListAsync();
+    }
+
+    public async Task<CablePoint?> GetCablePointByIdAsync(int id)
+    {
+        return await _db.CablePoints.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+    }
+
+    public async Task<CablePoint> AddCablePointAsync(CablePoint point)
+    {
+        _db.CablePoints.Add(point);
+        await _db.SaveChangesAsync();
+        return (await GetCablePointByIdAsync(point.Id))!;
+    }
+
+    public async Task<CablePoint> UpdateCablePointAsync(CablePoint point)
+    {
+        _db.CablePoints.Update(point);
+        await _db.SaveChangesAsync();
+        return (await GetCablePointByIdAsync(point.Id))!;
+    }
+
+    public async Task<bool> DeleteCablePointAsync(int id)
+    {
+        var point = await _db.CablePoints.FirstOrDefaultAsync(p => p.Id == id);
+        if (point == null) return false;
+        _db.CablePoints.Remove(point);
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<int> GetMaxCablePointSequenceAsync(int cableId)
+    {
+        return await _db.CablePoints.Where(p => p.CableId == cableId)
+            .Select(p => (int?)p.Sequence).MaxAsync() ?? 0;
+    }
+
+    public async Task ResequenceCablePointsAsync(int cableId)
+    {
+        var points = await _db.CablePoints.Where(p => p.CableId == cableId)
+            .OrderBy(p => p.Sequence).ThenBy(p => p.Id).ToListAsync();
+        for (var i = 0; i < points.Count; i++)
+            points[i].Sequence = i + 1;
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task SyncCableRouteFromPointsAsync(int cableId)
+    {
+        var cable = await _db.Cables.FirstOrDefaultAsync(c => c.Id == cableId);
+        if (cable == null) return;
+
+        var points = await _db.CablePoints.Where(p => p.CableId == cableId)
+            .OrderBy(p => p.Sequence).ThenBy(p => p.Id).ToListAsync();
+        if (points.Count == 0) return;
+
+        cable.FromLat = points[0].Lat;
+        cable.FromLng = points[0].Lng;
+        cable.ToLat = points[^1].Lat;
+        cable.ToLng = points[^1].Lng;
+        if (!string.IsNullOrWhiteSpace(points[0].Label)) cable.FromLabel = points[0].Label!;
+        if (!string.IsNullOrWhiteSpace(points[^1].Label)) cable.ToLabel = points[^1].Label!;
+        // Approximate the run length from the recorded path once there's a segment.
+        if (points.Count > 1)
+            cable.LengthMeters = (int)Math.Round(PathLengthMeters(points));
+        cable.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+    }
+
+    private static double PathLengthMeters(List<CablePoint> points)
+    {
+        double total = 0;
+        for (var i = 1; i < points.Count; i++)
+            total += HaversineMeters(points[i - 1].Lat, points[i - 1].Lng, points[i].Lat, points[i].Lng);
+        return total;
+    }
+
+    private static double HaversineMeters(double lat1, double lng1, double lat2, double lng2)
+    {
+        const double earthRadius = 6371000;
+        var dLat = (lat2 - lat1) * Math.PI / 180;
+        var dLng = (lng2 - lng1) * Math.PI / 180;
+        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
+                Math.Cos(lat1 * Math.PI / 180) * Math.Cos(lat2 * Math.PI / 180) *
+                Math.Sin(dLng / 2) * Math.Sin(dLng / 2);
+        return earthRadius * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
     }
 }

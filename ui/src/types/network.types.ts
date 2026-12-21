@@ -17,6 +17,16 @@ export interface Device {
   updatedAt: string
 }
 
+export interface CablePoint {
+  id: number
+  cableId: number
+  sequence: number
+  label: string | null
+  lat: number
+  lng: number
+  createdAt: string
+}
+
 export interface Cable {
   id: number
   cableCode: string
@@ -34,6 +44,8 @@ export interface Cable {
   costCents: number | null
   createdAt: string
   updatedAt: string
+  /** Ordered post-to-post path captured in the field. */
+  points: CablePoint[]
 }
 
 export interface PagedDevices {

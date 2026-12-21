@@ -27,8 +27,11 @@ public record NetworkMapCable(
     double? FromLat,
     double? FromLng,
     double? ToLat,
-    double? ToLng
+    double? ToLng,
+    List<NetworkMapCablePoint> Points
 );
+
+public record NetworkMapCablePoint(int Sequence, string? Label, double Lat, double Lng);
 
 public record NetworkMapResponse(
     List<NetworkMapCustomer> Customers,

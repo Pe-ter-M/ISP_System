@@ -49,10 +49,6 @@ const form = ref({
   lengthMeters: 0,
   fromLabel: '',
   toLabel: '',
-  fromLat: null as number | null,
-  fromLng: null as number | null,
-  toLat: null as number | null,
-  toLng: null as number | null,
   description: '',
   status: 'in_stock' as CableStatus,
   installedAt: '',
@@ -78,17 +74,57 @@ const pageNumbers = computed(() => {
   return pages
 })
 
+const selectedCablePath = computed<MapPolyline[]>(() => {
+  const c = selectedCable.value
+  if (!c) return []
+  if (c.points && c.points.length >= 2) {
+    return [{ points: c.points.map(p => ({ lat: p.lat, lng: p.lng })), color: cableStatusColor(c.status), label: c.cableCode }]
+  }
+  if (c.fromLat != null && c.fromLng != null && c.toLat != null && c.toLng != null) {
+    return [{ points: [{ lat: c.fromLat, lng: c.fromLng }, { lat: c.toLat, lng: c.toLng }], color: cableStatusColor(c.status), label: c.cableCode }]
+  }
+  return []
+})
+
+const selectedCableMarkers = computed<MapMarker[]>(() => {
+  const c = selectedCable.value
+  if (!c) return []
+  if (c.points && c.points.length > 0) {
+    return c.points.map((p, i) => ({
+      lat: p.lat,
+      lng: p.lng,
+      label: p.label || `Post ${i + 1}`,
+      color: i === 0 ? '#3b82f6' : i === c.points.length - 1 ? '#22c55e' : '#f59e0b',
+    }))
+  }
+  const markers: MapMarker[] = []
+  if (c.fromLat != null && c.fromLng != null) markers.push({ lat: c.fromLat, lng: c.fromLng, label: c.fromLabel || 'A', color: '#3b82f6' })
+  if (c.toLat != null && c.toLng != null) markers.push({ lat: c.toLat, lng: c.toLng, label: c.toLabel || 'B', color: '#22c55e' })
+  return markers
+})
+
 const mapPolylines = computed<MapPolyline[]>(() =>
   cables.value
-    .filter(c => c.fromLat != null && c.fromLng != null && c.toLat != null && c.toLng != null)
-    .map(c => ({
-      points: [
-        { lat: c.fromLat!, lng: c.fromLng! },
-        { lat: c.toLat!, lng: c.toLng! },
-      ],
-      color: cableStatusColor(c.status),
-      label: c.cableCode,
-    })),
+    .map(c => {
+      // Prefer the recorded post-to-post path; fall back to a straight A→B line.
+      if (c.points && c.points.length >= 2) {
+        return {
+          points: c.points.map(p => ({ lat: p.lat, lng: p.lng })),
+          color: cableStatusColor(c.status),
+          label: c.cableCode,
+        } as MapPolyline
+      }
+      if (c.fromLat == null || c.fromLng == null || c.toLat == null || c.toLng == null) return null
+      return {
+        points: [
+          { lat: c.fromLat, lng: c.fromLng },
+          { lat: c.toLat, lng: c.toLng },
+        ],
+        color: cableStatusColor(c.status),
+        label: c.cableCode,
+      } as MapPolyline
+    })
+    .filter((p): p is MapPolyline => p !== null),
 )
 
 async function fetchCables() {
@@ -207,7 +243,6 @@ function todayStr(): string {
 function resetForm() {
   form.value = {
     cableCode: '', type: 'DSS', lengthMeters: 0, fromLabel: '', toLabel: '',
-    fromLat: null, fromLng: null, toLat: null, toLng: null,
     description: '', status: 'in_stock', installedAt: todayStr(), costCents: null,
   }
   customTypeName.value = ''
@@ -232,10 +267,6 @@ function openEdit(c: Cable) {
     lengthMeters: c.lengthMeters,
     fromLabel: c.fromLabel,
     toLabel: c.toLabel,
-    fromLat: c.fromLat,
-    fromLng: c.fromLng,
-    toLat: c.toLat,
-    toLng: c.toLng,
     description: c.description ?? '',
     status: c.status,
     installedAt: c.installedAt ? c.installedAt.slice(0, 10) : todayStr(),
@@ -250,15 +281,6 @@ function openEdit(c: Cable) {
 function closeForm() {
   if (formSaving.value) return
   showForm.value = false
-}
-
-function onFromSelect(p: { lat: number; lng: number }) {
-  form.value.fromLat = Number(p.lat.toFixed(6))
-  form.value.fromLng = Number(p.lng.toFixed(6))
-}
-function onToSelect(p: { lat: number; lng: number }) {
-  form.value.toLat = Number(p.lat.toFixed(6))
-  form.value.toLng = Number(p.lng.toFixed(6))
 }
 
 function effectiveType(): string {
@@ -288,10 +310,10 @@ async function submitForm() {
         lengthMeters: form.value.lengthMeters || 0,
         fromLabel: form.value.fromLabel.trim(),
         toLabel: form.value.toLabel.trim(),
-        fromLat: form.value.fromLat,
-        fromLng: form.value.fromLng,
-        toLat: form.value.toLat,
-        toLng: form.value.toLng,
+        fromLat: null,
+        fromLng: null,
+        toLat: null,
+        toLng: null,
         description: form.value.description || null,
         status: form.value.status,
         installedAt,
@@ -308,10 +330,6 @@ async function submitForm() {
         lengthMeters: form.value.lengthMeters || 0,
         fromLabel: form.value.fromLabel.trim(),
         toLabel: form.value.toLabel.trim(),
-        fromLat: form.value.fromLat,
-        fromLng: form.value.fromLng,
-        toLat: form.value.toLat,
-        toLng: form.value.toLng,
         description: form.value.description || null,
         status: form.value.status,
         installedAt,
@@ -675,28 +693,6 @@ async function confirmDelete() {
             </div>
           </div>
 
-          <!-- From/To map pickers -->
-          <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">From Point (A) <FieldTip text="Click the map to set the cable's starting location." /></label>
-              <MapView
-                :lat="form.fromLat" :lng="form.fromLng"
-                :markers="form.fromLat != null && form.fromLng != null ? [{ lat: form.fromLat, lng: form.fromLng, label: form.fromLabel || 'From', color: '#3b82f6' }] : []"
-                interactive searchable height="200px"
-                @select="onFromSelect"
-              />
-            </div>
-            <div>
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">To Point (B) <FieldTip text="Click the map to set the cable's end location." /></label>
-              <MapView
-                :lat="form.toLat" :lng="form.toLng"
-                :markers="form.toLat != null && form.toLng != null ? [{ lat: form.toLat, lng: form.toLng, label: form.toLabel || 'To', color: '#22c55e' }] : []"
-                interactive searchable height="200px"
-                @select="onToSelect"
-              />
-            </div>
-          </div>
-
           <p v-if="formError" class="mt-4 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded-lg px-3 py-2">{{ formError }}</p>
 
           <div class="flex gap-3 mt-6">
@@ -749,17 +745,26 @@ async function confirmDelete() {
               </div>
             </div>
 
-            <div v-if="selectedCable.fromLat != null && selectedCable.toLat != null">
-              <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Route (A → B)</p>
+            <div v-if="selectedCable.points?.length || selectedCable.fromLat != null">
+              <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">
+                Route {{ selectedCable.points?.length ? `· ${selectedCable.points.length} post${selectedCable.points.length === 1 ? '' : 's'}` : '(A → B)' }}
+              </p>
               <MapView
-                :markers="[
-                  { lat: selectedCable.fromLat!, lng: selectedCable.fromLng!, label: selectedCable.fromLabel || 'A', color: '#3b82f6' },
-                  { lat: selectedCable.toLat!, lng: selectedCable.toLng!, label: selectedCable.toLabel || 'B', color: '#22c55e' },
-                ]"
-                :polylines="[{ points: [{ lat: selectedCable.fromLat, lng: selectedCable.fromLng }, { lat: selectedCable.toLat, lng: selectedCable.toLng }], color: cableStatusColor(selectedCable.status), label: selectedCable.cableCode }]"
+                :markers="selectedCableMarkers"
+                :polylines="selectedCablePath"
                 fit-to-markers
                 height="200px"
               />
+            </div>
+
+            <div v-if="selectedCable.points?.length">
+              <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">Post-to-post path</p>
+              <div class="rounded-lg border border-gray-200 dark:border-gray-700 divide-y divide-gray-100 dark:divide-gray-800 max-h-44 overflow-y-auto">
+                <div v-for="(p, i) in selectedCable.points" :key="p.id" class="flex items-center justify-between px-3 py-1.5 text-xs">
+                  <span class="text-gray-700 dark:text-gray-300">{{ p.label || `Post ${i + 1}` }}</span>
+                  <span class="font-mono text-gray-400 dark:text-gray-500">{{ p.lat.toFixed(5) }}, {{ p.lng.toFixed(5) }}</span>
+                </div>
+              </div>
             </div>
             </div>
 

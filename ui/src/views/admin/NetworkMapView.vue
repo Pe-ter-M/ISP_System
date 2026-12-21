@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import MapView, { type MapMarker, type MapPolyline } from '@/components/MapView.vue'
-import { getNetworkMap } from '@/services/network.service'
+import { getNetworkMap, type NetworkMapData } from '@/services/network.service'
 import { useCompanyInfo } from '@/composables/useCompanyInfo'
 import { deviceTypeColor, DEVICE_STATUS_LABELS, cableStatusColor } from '@/utils/network'
 
 const { officeLocation, address } = useCompanyInfo()
 
-const data = ref<{ customers: never[]; devices: never[]; cables: never[] } | null>(null)
+const data = ref<NetworkMapData | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
 
@@ -29,7 +29,7 @@ const markers = computed<MapMarker[]>(() => {
     })
   }
   if (showCustomers.value && data.value) {
-    for (const c of (data.value as unknown as { customers: { id: number; fullName: string; customerCode: string; gpsLat: number | null; gpsLng: number | null }[] }).customers) {
+    for (const c of data.value.customers) {
       if (c.gpsLat == null || c.gpsLng == null) continue
       list.push({
         lat: c.gpsLat,
@@ -41,7 +41,7 @@ const markers = computed<MapMarker[]>(() => {
     }
   }
   if (showDevices.value && data.value) {
-    for (const d of (data.value as unknown as { devices: { id: number; deviceCode: string; type: string; status: string; gpsLat: number | null; gpsLng: number | null }[] }).devices) {
+    for (const d of data.value.devices) {
       if (d.gpsLat == null || d.gpsLng == null) continue
       list.push({
         lat: d.gpsLat,
@@ -58,7 +58,16 @@ const markers = computed<MapMarker[]>(() => {
 const polylines = computed<MapPolyline[]>(() => {
   if (!showCables.value || !data.value) return []
   const out: MapPolyline[] = []
-  for (const c of (data.value as unknown as { cables: { id: number; cableCode: string; type: string; status: string; fromLat: number | null; fromLng: number | null; toLat: number | null; toLng: number | null }[] }).cables) {
+  for (const c of data.value.cables) {
+    // Prefer the recorded post-to-post path; fall back to a straight A→B line.
+    if (c.points && c.points.length >= 2) {
+      out.push({
+        points: c.points.map(p => ({ lat: p.lat, lng: p.lng })),
+        color: cableStatusColor(c.status),
+        label: c.cableCode,
+      })
+      continue
+    }
     if (c.fromLat == null || c.fromLng == null || c.toLat == null || c.toLng == null) continue
     out.push({
       points: [
@@ -87,12 +96,6 @@ async function fetchMap() {
 }
 
 onMounted(fetchMap)
-
-function toggle(name: 'customers' | 'devices' | 'cables') {
-  if (name === 'customers') showCustomers.value = !showCustomers.value
-  if (name === 'devices') showDevices.value = !showDevices.value
-  if (name === 'cables') showCables.value = !showCables.value
-}
 </script>
 
 <template>
@@ -117,15 +120,15 @@ function toggle(name: 'customers' | 'devices' | 'cables') {
     <!-- ── Legend / toggles ── -->
     <div class="flex flex-wrap items-center gap-x-5 gap-y-2 mb-4 text-xs text-gray-600 dark:text-gray-400 bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 px-4 py-3 shadow-sm">
       <label class="flex items-center gap-2 cursor-pointer select-none">
-        <input v-model="showCustomers" type="checkbox" class="rounded border-gray-300 dark:border-gray-600 text-purple-600 focus:ring-purple-500 cursor-pointer" @change="toggle('customers')" />
+        <input v-model="showCustomers" type="checkbox" class="rounded border-gray-300 dark:border-gray-600 text-purple-600 focus:ring-purple-500 cursor-pointer" />
         <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#8b5cf6"></span> Customers
       </label>
       <label class="flex items-center gap-2 cursor-pointer select-none">
-        <input v-model="showDevices" type="checkbox" class="rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 cursor-pointer" @change="toggle('devices')" />
+        <input v-model="showDevices" type="checkbox" class="rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 cursor-pointer" />
         <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#3b82f6"></span> Devices
       </label>
       <label class="flex items-center gap-2 cursor-pointer select-none">
-        <input v-model="showCables" type="checkbox" class="rounded border-gray-300 dark:border-gray-600 text-green-600 focus:ring-green-500 cursor-pointer" @change="toggle('cables')" />
+        <input v-model="showCables" type="checkbox" class="rounded border-gray-300 dark:border-gray-600 text-green-600 focus:ring-green-500 cursor-pointer" />
         <span class="w-4 h-0.5 rounded inline-block" style="background:#22c55e"></span> Cables
       </label>
       <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#f97316"></span> Office</span>

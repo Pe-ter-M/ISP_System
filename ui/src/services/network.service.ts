@@ -1,6 +1,7 @@
 import api from './api'
 import type {
   Cable,
+  CablePoint,
   CableStats,
   CreateCablePayload,
   CreateDevicePayload,
@@ -112,6 +113,26 @@ export async function deleteCable(id: number): Promise<void> {
   await api.delete(`/cables/${id}`)
 }
 
+// ── Cable points (post-to-post path) ──
+export async function getCablePoints(cableId: number): Promise<CablePoint[]> {
+  const res = await api.get(`/cables/${cableId}/points`)
+  return res.data as CablePoint[]
+}
+
+export async function addCablePoint(cableId: number, payload: { label?: string | null; lat: number; lng: number }): Promise<CablePoint> {
+  const res = await api.post(`/cables/${cableId}/points`, payload)
+  return res.data as CablePoint
+}
+
+export async function updateCablePoint(pointId: number, payload: { label?: string | null; lat?: number; lng?: number }): Promise<CablePoint> {
+  const res = await api.put(`/cables/points/${pointId}`, payload)
+  return res.data as CablePoint
+}
+
+export async function deleteCablePoint(pointId: number): Promise<void> {
+  await api.delete(`/cables/points/${pointId}`)
+}
+
 // ── Network Map ──
 export interface NetworkMapCustomer {
   id: number
@@ -141,6 +162,7 @@ export interface NetworkMapCable {
   fromLng: number | null
   toLat: number | null
   toLng: number | null
+  points: { sequence: number; label: string | null; lat: number; lng: number }[]
 }
 
 export interface NetworkMapData {

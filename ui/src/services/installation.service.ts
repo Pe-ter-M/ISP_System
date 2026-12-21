@@ -75,6 +75,37 @@ export async function updateInstallationAssets(id: number, deviceIds: number[], 
   return res.data as Installation
 }
 
+// ── Field attach / detach (stock devices & cables) ──
+export async function installDeviceOnInstallation(
+  id: number,
+  deviceId: number,
+  gpsLat: number | null,
+  gpsLng: number | null,
+): Promise<Installation> {
+  const res = await api.post(`/installations/${id}/devices`, { deviceId, gpsLat, gpsLng })
+  return res.data as Installation
+}
+
+export async function removeDeviceFromInstallation(id: number, deviceId: number): Promise<Installation> {
+  const res = await api.delete(`/installations/${id}/devices/${deviceId}`)
+  return res.data as Installation
+}
+
+export async function installCableOnInstallation(
+  id: number,
+  cableId: number,
+  fromLat: number | null,
+  fromLng: number | null,
+): Promise<Installation> {
+  const res = await api.post(`/installations/${id}/cables`, { cableId, fromLat, fromLng })
+  return res.data as Installation
+}
+
+export async function removeCableFromInstallation(id: number, cableId: number): Promise<Installation> {
+  const res = await api.delete(`/installations/${id}/cables/${cableId}`)
+  return res.data as Installation
+}
+
 export async function deleteInstallation(id: number): Promise<void> {
   await api.delete(`/installations/${id}`)
 }

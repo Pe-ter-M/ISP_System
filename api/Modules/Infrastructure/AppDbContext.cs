@@ -24,6 +24,7 @@ public class AppDbContext : DbContext
     public DbSet<Audit.Core.Models.AuditLog> AuditLogs => Set<Audit.Core.Models.AuditLog>();
     public DbSet<Network.Core.Models.Device> Devices => Set<Network.Core.Models.Device>();
     public DbSet<Network.Core.Models.Cable> Cables => Set<Network.Core.Models.Cable>();
+    public DbSet<Network.Core.Models.CablePoint> CablePoints => Set<Network.Core.Models.CablePoint>();
     public DbSet<Installations.Core.Models.Installation> Installations => Set<Installations.Core.Models.Installation>();
     public DbSet<Installations.Core.Models.InstallationDevice> InstallationDevices => Set<Installations.Core.Models.InstallationDevice>();
     public DbSet<Installations.Core.Models.InstallationCable> InstallationCables => Set<Installations.Core.Models.InstallationCable>();
@@ -134,6 +135,10 @@ public class AppDbContext : DbContext
         // ── Settings ──
         modelBuilder.Entity<Settings.Core.Models.Setting>()
             .HasKey(s => s.Key);
+
+        // ── Network ──
+        modelBuilder.Entity<Network.Core.Models.CablePoint>()
+            .HasIndex(p => new { p.CableId, p.Sequence });
 
         // ── FreeRADIUS indexes ──
         modelBuilder.Entity<Radius.Core.Models.RadCheck>()

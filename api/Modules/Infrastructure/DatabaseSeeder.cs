@@ -104,7 +104,7 @@ public static class DatabaseSeeder
             Permissions.SessionsView,
             Permissions.NasView,
             Permissions.DevicesView, Permissions.DevicesCreate, Permissions.DevicesAssign,
-            Permissions.CablesView,
+            Permissions.CablesView, Permissions.CablesUpdate,
             Permissions.InstallationsView,
             Permissions.MaintenanceView, Permissions.MaintenanceCreate,
             Permissions.InfrastructureView,

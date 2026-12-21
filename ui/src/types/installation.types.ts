@@ -7,6 +7,9 @@ export interface AttachedDevice {
   deviceCode: string
   type: string
   status: string
+  gpsLat: number | null
+  gpsLng: number | null
+  installedAt: string | null
 }
 
 export interface AttachedCable {
@@ -14,6 +17,12 @@ export interface AttachedCable {
   cableCode: string
   type: string
   status: string
+  lengthMeters: number
+  fromLat: number | null
+  fromLng: number | null
+  toLat: number | null
+  toLng: number | null
+  pointsCount: number
 }
 
 export interface Installation {
@@ -79,8 +88,8 @@ export interface CreateInstallationPayload {
   gpsEndLat: number | null
   gpsEndLng: number | null
   expectedBy: string | null
-  deviceIds: number[]
-  cableIds: number[]
+  deviceIds?: number[]
+  cableIds?: number[]
 }
 
 export interface UpdateInstallationPayload {

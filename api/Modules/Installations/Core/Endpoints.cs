@@ -175,6 +175,78 @@ public static class InstallationEndpoints
             return ApiResponse.Success(installation, "Installation assets updated").ToResult();
         });
 
+        // ── POST: install a stock device (managers any; technicians only their own) ──
+        group.MapPost("/{id:int}/devices", async (
+            HttpContext ctx,
+            int id,
+            InstallDeviceRequest req,
+            IInstallationService service,
+            IAuditService audit,
+            ILogger<LoggerMarker> log) =>
+        {
+            var forbidden = await EnsureAssignedOrManagerAsync(ctx, id, service);
+            if (forbidden != null) return forbidden;
+
+            log.LogInformation("POST /api/installations/{InstallationId}/devices — device {DeviceId}", id, req.DeviceId);
+            var installation = await service.AttachDeviceAsync(id, req.DeviceId, req.GpsLat, req.GpsLng, CurrentUserId(ctx));
+            await audit.RecordAsync("installation", id, "update", $"Device added to installation '{installation.Title}'");
+            return ApiResponse.Success(installation, "Device added to installation").ToResult();
+        });
+
+        // ── DELETE: remove a device from an installation (returns it to stock) ──
+        group.MapDelete("/{id:int}/devices/{deviceId:int}", async (
+            HttpContext ctx,
+            int id,
+            int deviceId,
+            IInstallationService service,
+            IAuditService audit,
+            ILogger<LoggerMarker> log) =>
+        {
+            var forbidden = await EnsureAssignedOrManagerAsync(ctx, id, service);
+            if (forbidden != null) return forbidden;
+
+            log.LogInformation("DELETE /api/installations/{InstallationId}/devices/{DeviceId}", id, deviceId);
+            var installation = await service.DetachDeviceAsync(id, deviceId, CurrentUserId(ctx));
+            await audit.RecordAsync("installation", id, "update", $"Device removed from installation '{installation.Title}'");
+            return ApiResponse.Success(installation, "Device removed from installation").ToResult();
+        });
+
+        // ── POST: install a stock cable (managers any; technicians only their own) ──
+        group.MapPost("/{id:int}/cables", async (
+            HttpContext ctx,
+            int id,
+            InstallCableRequest req,
+            IInstallationService service,
+            IAuditService audit,
+            ILogger<LoggerMarker> log) =>
+        {
+            var forbidden = await EnsureAssignedOrManagerAsync(ctx, id, service);
+            if (forbidden != null) return forbidden;
+
+            log.LogInformation("POST /api/installations/{InstallationId}/cables — cable {CableId}", id, req.CableId);
+            var installation = await service.AttachCableAsync(id, req.CableId, req.FromLat, req.FromLng, CurrentUserId(ctx));
+            await audit.RecordAsync("installation", id, "update", $"Cable added to installation '{installation.Title}'");
+            return ApiResponse.Success(installation, "Cable added to installation").ToResult();
+        });
+
+        // ── DELETE: remove a cable from an installation (returns it to stock) ──
+        group.MapDelete("/{id:int}/cables/{cableId:int}", async (
+            HttpContext ctx,
+            int id,
+            int cableId,
+            IInstallationService service,
+            IAuditService audit,
+            ILogger<LoggerMarker> log) =>
+        {
+            var forbidden = await EnsureAssignedOrManagerAsync(ctx, id, service);
+            if (forbidden != null) return forbidden;
+
+            log.LogInformation("DELETE /api/installations/{InstallationId}/cables/{CableId}", id, cableId);
+            var installation = await service.DetachCableAsync(id, cableId, CurrentUserId(ctx));
+            await audit.RecordAsync("installation", id, "update", $"Cable removed from installation '{installation.Title}'");
+            return ApiResponse.Success(installation, "Cable removed from installation").ToResult();
+        });
+
         // ── DELETE installation ──
         group.MapDelete("/{id:int}", async (int id, IInstallationService service, IAuditService audit, ILogger<LoggerMarker> log) =>
         {
@@ -185,6 +257,23 @@ public static class InstallationEndpoints
             return ApiResponse.Success(null, "Installation deleted successfully").ToResult();
         })
         .RequirePermission(Permissions.InstallationsDelete);
+    }
+
+    /// <summary>
+    /// Allow managers holding installation.update through; otherwise only the
+    /// assigned technician may touch this installation. Returns a 403 result when
+    /// not allowed, or null when the caller may proceed.
+    /// </summary>
+    private static async Task<IResult?> EnsureAssignedOrManagerAsync(HttpContext ctx, int installationId, IInstallationService service)
+    {
+        var perms = UserPermissions(ctx);
+        if (perms.Contains(Permissions.InstallationsUpdate)) return null;
+
+        var current = await service.GetByIdAsync(installationId);
+        var userId = CurrentUserId(ctx);
+        if (userId == null || current.AssignedToUserId != userId)
+            return Results.Json(new { error = "Forbidden: not assigned to this installation" }, statusCode: 403);
+        return null;
     }
 
     private static void MapMaintenanceEndpoints(WebApplication app)

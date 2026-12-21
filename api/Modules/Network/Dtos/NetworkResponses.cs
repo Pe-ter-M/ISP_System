@@ -17,6 +17,17 @@ public class DeviceResponse
     public DateTime UpdatedAt { get; set; }
 }
 
+public class CablePointResponse
+{
+    public int Id { get; set; }
+    public int CableId { get; set; }
+    public int Sequence { get; set; }
+    public string? Label { get; set; }
+    public double Lat { get; set; }
+    public double Lng { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
 public class CableResponse
 {
     public int Id { get; set; }
@@ -35,6 +46,9 @@ public class CableResponse
     public long? CostCents { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+
+    /// <summary>Ordered post-to-post path captured in the field.</summary>
+    public List<CablePointResponse> Points { get; set; } = new();
 }
 
 public record DeviceStatsResponse(

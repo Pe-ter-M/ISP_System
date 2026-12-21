@@ -39,6 +39,20 @@ public record UpdateInstallationAssetsRequest(
     List<int>? CableIds
 );
 
+/// <summary>Attach a stock device to an installation, capturing where it was placed.</summary>
+public record InstallDeviceRequest(
+    int DeviceId,
+    double? GpsLat,
+    double? GpsLng
+);
+
+/// <summary>Attach a stock cable to an installation, capturing where the run starts.</summary>
+public record InstallCableRequest(
+    int CableId,
+    double? FromLat,
+    double? FromLng
+);
+
 public record CreateMaintenanceLogRequest(
     string EntityType,
     int EntityId,

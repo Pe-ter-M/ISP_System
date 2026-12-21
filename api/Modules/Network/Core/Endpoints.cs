@@ -120,6 +120,39 @@ public static class NetworkEndpoints
         })
         .RequirePermission(Permissions.CablesView);
 
+        // ── Post-to-post path points ──
+        group.MapGet("/{id:int}/points", async (int id, ICableService service, ILogger<LoggerMarker> log) =>
+        {
+            log.LogInformation("GET /api/cables/{CableId}/points", id);
+            var points = await service.GetPointsAsync(id);
+            return ApiResponse.Success(points, $"Found {points.Count} points").ToResult();
+        })
+        .RequirePermission(Permissions.CablesView);
+
+        group.MapPost("/{id:int}/points", async (int id, CablePointRequest req, ICableService service, ILogger<LoggerMarker> log) =>
+        {
+            log.LogInformation("POST /api/cables/{CableId}/points", id);
+            var point = await service.AddPointAsync(id, req);
+            return ApiResponse.Created(point, "Post added to cable route").ToResult();
+        })
+        .RequirePermission(Permissions.CablesUpdate);
+
+        group.MapPut("/points/{pointId:int}", async (int pointId, UpdateCablePointRequest req, ICableService service, ILogger<LoggerMarker> log) =>
+        {
+            log.LogInformation("PUT /api/cables/points/{PointId}", pointId);
+            var point = await service.UpdatePointAsync(pointId, req);
+            return ApiResponse.Success(point, "Cable point updated").ToResult();
+        })
+        .RequirePermission(Permissions.CablesUpdate);
+
+        group.MapDelete("/points/{pointId:int}", async (int pointId, ICableService service, ILogger<LoggerMarker> log) =>
+        {
+            log.LogInformation("DELETE /api/cables/points/{PointId}", pointId);
+            await service.DeletePointAsync(pointId);
+            return ApiResponse.Success(null, "Cable point deleted").ToResult();
+        })
+        .RequirePermission(Permissions.CablesUpdate);
+
         group.MapPost("/", async (CreateCableRequest req, ICableService service, IAuditService audit, ILogger<LoggerMarker> log) =>
         {
             log.LogInformation("POST /api/cables — creating {CableCode}", req.CableCode);

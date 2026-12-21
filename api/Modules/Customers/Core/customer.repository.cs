@@ -18,7 +18,7 @@ public class CustomerRepository : ICustomerRepository
         _log = log;
     }
 
-    public async Task<PaginatedResponse<Customer>> GetAllAsync(int page, int pageSize, string? search, string? sortBy, bool sortDesc, string? subscription = null)
+    public async Task<PaginatedResponse<Customer>> GetAllAsync(int page, int pageSize, string? search, string? sortBy, bool sortDesc, string? subscription = null, string? installation = null)
     {
         var query = _db.Customers.Include(c => c.User).AsNoTracking().AsQueryable();
 
@@ -41,6 +41,17 @@ public class CustomerRepository : ICustomerRepository
                 query = query.Where(c => !_db.Subscriptions.Any(s => s.CustomerId == c.Id && s.Status == "active"));
             else if (sub == "active")
                 query = query.Where(c => _db.Subscriptions.Any(s => s.CustomerId == c.Id && s.Status == "active"));
+        }
+
+        // ── Installation filter ──
+        // "available" = the customer has no assigned, in-progress or completed
+        // installation. Cancelled jobs do not block rebooking.
+        if (!string.IsNullOrWhiteSpace(installation) &&
+            installation.Trim().Equals("available", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(c => !_db.Installations.Any(i =>
+                i.CustomerId == c.Id &&
+                (i.Status == "assigned" || i.Status == "in_progress" || i.Status == "completed")));
         }
 
         query = (sortBy?.ToLower()) switch

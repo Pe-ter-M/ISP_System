@@ -63,7 +63,8 @@ router.beforeEach((to, _from, next) => {
 
   // 2. Signed-in users shouldn't see the login page
   if (to.name === 'login' && auth.isAuthenticated) {
-    return next(firstPermittedRoute(auth.userPermissions))
+    const fallback = firstPermittedRoute(auth.userPermissions)
+    return fallback ? next(fallback) : next('/dashboard/profile')
   }
 
   // 3. Permission gate on admin routes
@@ -90,7 +91,7 @@ function firstPermittedRoute(userPermissions: string[]): string | null {
   const nav = getFilteredNav(userPermissions)
   for (const section of nav) {
     for (const item of section.items) {
-      if (item.children && item.children.length > 0) return item.children[0].path
+      if (item.children && item.children.length > 0) return item.children[0]!.path
       return item.path
     }
   }

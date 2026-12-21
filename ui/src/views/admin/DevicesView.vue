@@ -52,8 +52,6 @@ const form = ref({
   serialNumber: '',
   status: 'in_stock' as DeviceStatus,
   description: '',
-  gpsLat: null as number | null,
-  gpsLng: null as number | null,
   installedAt: '',
   costCents: null as number | null,
 })
@@ -201,7 +199,7 @@ function todayStr(): string {
 function resetForm() {
   form.value = {
     deviceCode: '', type: 'FAT', model: '', serialNumber: '',
-    status: 'in_stock', description: '', gpsLat: null, gpsLng: null,
+    status: 'in_stock', description: '',
     installedAt: todayStr(), costCents: null,
   }
   customTypeName.value = ''
@@ -227,8 +225,6 @@ function openEdit(d: Device) {
     serialNumber: d.serialNumber ?? '',
     status: d.status,
     description: d.description ?? '',
-    gpsLat: d.gpsLat,
-    gpsLng: d.gpsLng,
     installedAt: d.installedAt ? d.installedAt.slice(0, 10) : todayStr(),
     costCents: d.costCents,
   }
@@ -241,11 +237,6 @@ function openEdit(d: Device) {
 function closeForm() {
   if (formSaving.value) return
   showForm.value = false
-}
-
-function onMapSelect(p: { lat: number; lng: number }) {
-  form.value.gpsLat = Number(p.lat.toFixed(6))
-  form.value.gpsLng = Number(p.lng.toFixed(6))
 }
 
 function effectiveType(): string {
@@ -276,8 +267,8 @@ async function submitForm() {
         serialNumber: form.value.serialNumber || null,
         status: form.value.status,
         description: form.value.description || null,
-        gpsLat: form.value.gpsLat,
-        gpsLng: form.value.gpsLng,
+        gpsLat: null,
+        gpsLng: null,
         installedAt,
         costCents,
       }
@@ -293,8 +284,6 @@ async function submitForm() {
         serialNumber: form.value.serialNumber || null,
         status: form.value.status,
         description: form.value.description || null,
-        gpsLat: form.value.gpsLat,
-        gpsLng: form.value.gpsLng,
         installedAt,
         costCents,
       }
@@ -662,18 +651,6 @@ async function confirmDelete() {
               <textarea v-model="form.description" rows="2" placeholder="Any notes..."
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
             </div>
-          </div>
-
-          <!-- Map location picker -->
-          <div class="mt-4">
-            <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Location <FieldTip text="Click on the map to pinpoint the device's exact location." /></label>
-            <MapView
-              :lat="form.gpsLat" :lng="form.gpsLng"
-              :markers="form.gpsLat != null && form.gpsLng != null ? [{ lat: form.gpsLat, lng: form.gpsLng, label: form.deviceCode || 'Device', color: deviceTypeColor(form.type) }] : []"
-              interactive searchable fullscreenable confirm-update
-              height="240px"
-              @select="onMapSelect"
-            />
           </div>
 
           <p v-if="formError" class="mt-4 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded-lg px-3 py-2">{{ formError }}</p>

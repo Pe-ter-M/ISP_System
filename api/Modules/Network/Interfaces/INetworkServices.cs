@@ -21,6 +21,12 @@ public interface ICableService
     Task<CableResponse> UpdateAsync(int id, UpdateCableRequest request);
     Task DeleteAsync(int id);
     Task<CableStatsResponse> GetStatsAsync();
+
+    // ── Post-to-post path ──
+    Task<List<CablePointResponse>> GetPointsAsync(int cableId);
+    Task<CablePointResponse> AddPointAsync(int cableId, CablePointRequest request);
+    Task<CablePointResponse> UpdatePointAsync(int pointId, UpdateCablePointRequest request);
+    Task DeletePointAsync(int pointId);
 }
 
 public interface INetworkMapService

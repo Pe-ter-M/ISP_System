@@ -26,6 +26,17 @@ public interface INetworkRepository
     Task<List<Cable>> GetAllCablesAsync();
     Task<CableStatsResponse> GetCableStatsAsync();
 
+    // ── Cable points (post-to-post path) ──
+    Task<List<CablePoint>> GetCablePointsAsync(int cableId);
+    Task<List<CablePoint>> GetCablePointsForCablesAsync(IEnumerable<int> cableIds);
+    Task<CablePoint?> GetCablePointByIdAsync(int id);
+    Task<CablePoint> AddCablePointAsync(CablePoint point);
+    Task<CablePoint> UpdateCablePointAsync(CablePoint point);
+    Task<bool> DeleteCablePointAsync(int id);
+    Task<int> GetMaxCablePointSequenceAsync(int cableId);
+    Task ResequenceCablePointsAsync(int cableId);
+    Task SyncCableRouteFromPointsAsync(int cableId);
+
     /// <summary>Compact data for the network map (customers with GPS, devices, cables).</summary>
     Task<NetworkMapResponse> GetNetworkMapDataAsync();
 }

@@ -72,6 +72,13 @@ public class InstallationRepository : IInstallationRepository
         return await _db.Installations.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id);
     }
 
+    public async Task<bool> HasActiveInstallationForCustomerAsync(int customerId)
+    {
+        return await _db.Installations.AsNoTracking().AnyAsync(i =>
+            i.CustomerId == customerId &&
+            (i.Status == "assigned" || i.Status == "in_progress" || i.Status == "completed"));
+    }
+
     public async Task<Installation> CreateInstallationAsync(Installation installation, List<int> deviceIds, List<int> cableIds)
     {
         _db.Installations.Add(installation);
@@ -140,6 +147,117 @@ public class InstallationRepository : IInstallationRepository
             .Join(_db.Cables, x => x.CableId, c => c.Id, (x, c) => c)
             .OrderBy(c => c.CableCode)
             .ToListAsync();
+    }
+
+    // ────────────────────────── Field attach / detach ──────────────────────────
+
+    public async Task<Device?> GetDeviceAsync(int deviceId)
+    {
+        return await _db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId);
+    }
+
+    public async Task<Cable?> GetCableAsync(int cableId)
+    {
+        return await _db.Cables.AsNoTracking().FirstOrDefaultAsync(c => c.Id == cableId);
+    }
+
+    /// <summary>True when the device is attached to an installation other than the given one.</summary>
+    public async Task<bool> IsDeviceAttachedAsync(int deviceId, int? exceptInstallationId = null)
+    {
+        return await _db.InstallationDevices.AsNoTracking()
+            .AnyAsync(x => x.DeviceId == deviceId &&
+                (!exceptInstallationId.HasValue || x.InstallationId != exceptInstallationId.Value));
+    }
+
+    /// <summary>True when the cable is attached to an installation other than the given one.</summary>
+    public async Task<bool> IsCableAttachedAsync(int cableId, int? exceptInstallationId = null)
+    {
+        return await _db.InstallationCables.AsNoTracking()
+            .AnyAsync(x => x.CableId == cableId &&
+                (!exceptInstallationId.HasValue || x.InstallationId != exceptInstallationId.Value));
+    }
+
+    public async Task AddInstallationDeviceAsync(InstallationDevice row)
+    {
+        _db.InstallationDevices.Add(row);
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task<bool> RemoveInstallationDeviceAsync(int installationId, int deviceId)
+    {
+        var row = await _db.InstallationDevices
+            .FirstOrDefaultAsync(x => x.InstallationId == installationId && x.DeviceId == deviceId);
+        if (row == null) return false;
+        _db.InstallationDevices.Remove(row);
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task AddInstallationCableAsync(InstallationCable row)
+    {
+        _db.InstallationCables.Add(row);
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task<bool> RemoveInstallationCableAsync(int installationId, int cableId)
+    {
+        var row = await _db.InstallationCables
+            .FirstOrDefaultAsync(x => x.InstallationId == installationId && x.CableId == cableId);
+        if (row == null) return false;
+        _db.InstallationCables.Remove(row);
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task UpdateDeviceInstallAsync(int deviceId, string status, double? gpsLat, double? gpsLng, DateTime? installedAt)
+    {
+        var device = await _db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId);
+        if (device == null) return;
+        device.Status = status;
+        if (gpsLat.HasValue) device.GpsLat = gpsLat;
+        if (gpsLng.HasValue) device.GpsLng = gpsLng;
+        device.InstalledAt = installedAt;
+        device.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task UpdateCableInstallAsync(int cableId, string status, double? fromLat, double? fromLng, DateTime? installedAt)
+    {
+        var cable = await _db.Cables.FirstOrDefaultAsync(c => c.Id == cableId);
+        if (cable == null) return;
+        cable.Status = status;
+        if (fromLat.HasValue) cable.FromLat = fromLat;
+        if (fromLng.HasValue) cable.FromLng = fromLng;
+        cable.InstalledAt = installedAt;
+        cable.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task ClearDeviceInstallAsync(int deviceId)
+    {
+        var device = await _db.Devices.FirstOrDefaultAsync(d => d.Id == deviceId);
+        if (device == null) return;
+        device.Status = "in_stock";
+        device.InstalledAt = null;
+        device.GpsLat = null;
+        device.GpsLng = null;
+        device.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task ClearCableInstallAsync(int cableId)
+    {
+        var cable = await _db.Cables.FirstOrDefaultAsync(c => c.Id == cableId);
+        if (cable == null) return;
+        cable.Status = "in_stock";
+        cable.InstalledAt = null;
+        cable.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task<int> CountCablePointsAsync(int cableId)
+    {
+        return await _db.CablePoints.CountAsync(p => p.CableId == cableId);
     }
 
     // ────────────────────────── Maintenance logs ──────────────────────────

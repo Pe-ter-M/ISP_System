@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import { getMyInstallations, getInstallationById, updateInstallationStatus, updateInstallationAssets } from '@/services/installation.service'
-import { getDevices } from '@/services/network.service'
-import { getCables } from '@/services/network.service'
+import {
+  getMyInstallations, getInstallationById, updateInstallationStatus,
+  installDeviceOnInstallation, removeDeviceFromInstallation,
+  installCableOnInstallation, removeCableFromInstallation,
+} from '@/services/installation.service'
+import { getDevices, getCables, getCablePoints, addCablePoint, deleteCablePoint } from '@/services/network.service'
 import { formatDate, formatDateTime } from '@/utils/format'
 import { useToastStore } from '@/stores/toast.store'
 import FieldTip from '@/components/FieldTip.vue'
 import MapView, { type MapMarker, type MapPolyline } from '@/components/MapView.vue'
 import type { Installation, InstallationStatus } from '@/types/installation.types'
-import type { Device, Cable } from '@/types/network.types'
+import type { Device, Cable, CablePoint } from '@/types/network.types'
 
 const toast = useToastStore()
 
@@ -37,13 +40,20 @@ const detailLoading = ref(false)
 const selected = ref<Installation | null>(null)
 const statusSaving = ref(false)
 
-// Asset attach state
-const devices = ref<Device[]>([])
-const cables = ref<Cable[]>([])
+// ── Field asset state ──
+const devices = ref<Device[]>([])   // devices currently in stock
+const cables = ref<Cable[]>([])     // cables currently in stock
 const assetSaving = ref(false)
-const assetMode = ref<'device' | 'cable'>('device')
-const attachDeviceId = ref<number | null>(null)
-const attachCableId = ref<number | null>(null)
+const devicePickId = ref<number | null>(null)
+const cablePickId = ref<number | null>(null)
+// Pin picked on the map (defaults to the technician's current location)
+const pickPoint = ref<{ lat: number; lng: number } | null>(null)
+const locating = ref(false)
+const locationError = ref<string | null>(null)
+// Post-to-post points per attached cable id
+const cablePoints = ref<Record<number, CablePoint[]>>({})
+const routeCableId = ref<number | null>(null)
+const postSaving = ref(false)
 
 const openCount = computed(() => tasks.value.filter(t => t.status === 'assigned' || t.status === 'in_progress').length)
 const doneCount = computed(() => tasks.value.filter(t => t.status === 'completed').length)
@@ -54,6 +64,39 @@ const detailMapPolylines = computed<MapPolyline[]>(() => {
     return [{ points: [{ lat: i.gpsStartLat, lng: i.gpsStartLng }, { lat: i.gpsEndLat, lng: i.gpsEndLng }], color: '#3b82f6', label: i.title }]
   }
   return []
+})
+
+// Markers on the field map: job A/B, attached devices, and the picked pin.
+const assetMarkers = computed<MapMarker[]>(() => {
+  const list: MapMarker[] = []
+  const i = selected.value
+  if (i) {
+    if (i.gpsStartLat != null && i.gpsStartLng != null)
+      list.push({ lat: i.gpsStartLat, lng: i.gpsStartLng, label: 'Job start', color: '#3b82f6' })
+    if (i.gpsEndLat != null && i.gpsEndLng != null)
+      list.push({ lat: i.gpsEndLat, lng: i.gpsEndLng, label: 'Job end', color: '#22c55e' })
+    for (const d of i.devices) {
+      if (d.gpsLat != null && d.gpsLng != null)
+        list.push({ lat: d.gpsLat, lng: d.gpsLng, label: d.deviceCode, sublabel: d.type, color: '#8b5cf6' })
+    }
+  }
+  if (pickPoint.value)
+    list.push({ lat: pickPoint.value.lat, lng: pickPoint.value.lng, label: 'Selected point', color: '#f97316' })
+  return list
+})
+
+// Draw each attached cable's recorded route.
+const cablePolylines = computed<MapPolyline[]>(() => {
+  const i = selected.value
+  if (!i) return []
+  const out: MapPolyline[] = []
+  for (const c of i.cables) {
+    const pts = cablePoints.value[c.id]
+    if (pts && pts.length >= 2) {
+      out.push({ points: pts.map(p => ({ lat: p.lat, lng: p.lng })), color: '#06b6d4', label: c.cableCode })
+    }
+  }
+  return out
 })
 
 function statusBadge(status: string): string {
@@ -97,8 +140,9 @@ async function refresh() {
 }
 
 async function fetchAssets() {
-  try { devices.value = (await getDevices({ page: 1, pageSize: 100 })).items } catch { devices.value = [] }
-  try { cables.value = (await getCables({ page: 1, pageSize: 100 })).items } catch { cables.value = [] }
+  // Only stock items can be installed in the field.
+  try { devices.value = (await getDevices({ page: 1, pageSize: 100, status: 'in_stock' })).items } catch { devices.value = [] }
+  try { cables.value = (await getCables({ page: 1, pageSize: 100, status: 'in_stock' })).items } catch { cables.value = [] }
 }
 
 onMounted(() => {
@@ -129,17 +173,181 @@ async function openTask(t: Installation) {
   selected.value = t
   showDetail.value = true
   detailLoading.value = true
+  devicePickId.value = null
+  cablePickId.value = null
+  pickPoint.value = null
+  routeCableId.value = null
+  cablePoints.value = {}
+  locationError.value = null
   try {
     selected.value = await getInstallationById(t.id)
+    await loadCableGeometry()
   } catch { /* keep row */ } finally {
     detailLoading.value = false
+  }
+  // Default the pin to where the technician is standing.
+  if (selected.value && (selected.value.status === 'assigned' || selected.value.status === 'in_progress')) {
+    useMyLocation()
   }
 }
 function closeDetail() {
   showDetail.value = false
   selected.value = null
-  attachDeviceId.value = null
-  attachCableId.value = null
+  devicePickId.value = null
+  cablePickId.value = null
+  pickPoint.value = null
+  routeCableId.value = null
+  cablePoints.value = {}
+}
+
+function applyInstallation(updated: Installation) {
+  selected.value = updated
+  const idx = tasks.value.findIndex(x => x.id === updated.id)
+  if (idx !== -1) tasks.value[idx] = updated
+}
+
+// ── Location picking ──
+function onMapSelect(p: { lat: number; lng: number }) {
+  pickPoint.value = { lat: Number(p.lat.toFixed(6)), lng: Number(p.lng.toFixed(6)) }
+}
+
+function useMyLocation() {
+  locationError.value = null
+  if (!('geolocation' in navigator)) {
+    locationError.value = 'Geolocation is not available in this browser'
+    return
+  }
+  locating.value = true
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      pickPoint.value = {
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lng: Number(pos.coords.longitude.toFixed(6)),
+      }
+      locating.value = false
+    },
+    (err) => {
+      locationError.value = err.message || 'Could not get your current location'
+      locating.value = false
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+  )
+}
+
+// ── Cable route (post-to-post) ──
+async function loadCableGeometry() {
+  if (!selected.value) return
+  const entries: Record<number, CablePoint[]> = {}
+  await Promise.all(selected.value.cables.map(async (c) => {
+    try { entries[c.id] = await getCablePoints(c.id) } catch { entries[c.id] = [] }
+  }))
+  cablePoints.value = entries
+}
+
+async function toggleRoute(cableId: number) {
+  if (routeCableId.value === cableId) {
+    routeCableId.value = null
+    return
+  }
+  routeCableId.value = cableId
+  try { cablePoints.value = { ...cablePoints.value, [cableId]: await getCablePoints(cableId) } } catch { /* ignore */ }
+}
+
+async function addPost() {
+  if (routeCableId.value == null) return
+  if (!pickPoint.value) {
+    toast.error('Pick a point on the map first, or use your current location')
+    return
+  }
+  postSaving.value = true
+  try {
+    await addCablePoint(routeCableId.value, { lat: pickPoint.value.lat, lng: pickPoint.value.lng })
+    cablePoints.value = { ...cablePoints.value, [routeCableId.value]: await getCablePoints(routeCableId.value) }
+    toast.success('Post added to cable route')
+  } catch (e: unknown) {
+    toast.error(errMsg(e, 'Failed to add post'))
+  } finally {
+    postSaving.value = false
+  }
+}
+
+async function removePost(pointId: number) {
+  if (routeCableId.value == null) return
+  try {
+    await deleteCablePoint(pointId)
+    cablePoints.value = { ...cablePoints.value, [routeCableId.value]: await getCablePoints(routeCableId.value) }
+    toast.success('Post removed')
+  } catch (e: unknown) {
+    toast.error(errMsg(e, 'Failed to remove post'))
+  }
+}
+
+// ── Add / remove stock assets ──
+async function attachDevice() {
+  if (!selected.value || devicePickId.value == null) return
+  assetSaving.value = true
+  try {
+    const updated = await installDeviceOnInstallation(
+      selected.value.id, devicePickId.value, pickPoint.value?.lat ?? null, pickPoint.value?.lng ?? null)
+    applyInstallation(updated)
+    devicePickId.value = null
+    await fetchAssets()
+    toast.success('Device recorded on this installation')
+  } catch (e: unknown) {
+    toast.error(errMsg(e, 'Failed to add device'))
+  } finally {
+    assetSaving.value = false
+  }
+}
+
+async function detachDevice(deviceId: number) {
+  if (!selected.value) return
+  assetSaving.value = true
+  try {
+    applyInstallation(await removeDeviceFromInstallation(selected.value.id, deviceId))
+    await fetchAssets()
+    toast.success('Device returned to stock')
+  } catch (e: unknown) {
+    toast.error(errMsg(e, 'Failed to remove device'))
+  } finally {
+    assetSaving.value = false
+  }
+}
+
+async function attachCable() {
+  if (!selected.value || cablePickId.value == null) return
+  assetSaving.value = true
+  try {
+    const cableId = cablePickId.value
+    const updated = await installCableOnInstallation(
+      selected.value.id, cableId, pickPoint.value?.lat ?? null, pickPoint.value?.lng ?? null)
+    applyInstallation(updated)
+    cablePickId.value = null
+    await fetchAssets()
+    // Open the route editor so the tech can start recording posts.
+    routeCableId.value = cableId
+    cablePoints.value = { ...cablePoints.value, [cableId]: await getCablePoints(cableId) }
+    toast.success('Cable added — record its posts as you lay it')
+  } catch (e: unknown) {
+    toast.error(errMsg(e, 'Failed to add cable'))
+  } finally {
+    assetSaving.value = false
+  }
+}
+
+async function detachCable(cableId: number) {
+  if (!selected.value) return
+  assetSaving.value = true
+  try {
+    applyInstallation(await removeCableFromInstallation(selected.value.id, cableId))
+    await fetchAssets()
+    if (routeCableId.value === cableId) routeCableId.value = null
+    toast.success('Cable returned to stock')
+  } catch (e: unknown) {
+    toast.error(errMsg(e, 'Failed to remove cable'))
+  } finally {
+    assetSaving.value = false
+  }
 }
 
 async function changeStatus(status: InstallationStatus) {
@@ -155,43 +363,6 @@ async function changeStatus(status: InstallationStatus) {
     toast.error(errMsg(e, 'Failed to update status'))
   } finally {
     statusSaving.value = false
-  }
-}
-
-function attachableDevices(): Device[] {
-  if (!selected.value) return []
-  const attached = new Set(selected.value.devices.map(d => d.id))
-  return devices.value.filter(d => d.status === 'in_stock' || d.status === 'installed' || attached.has(d.id))
-}
-function attachableCables(): Cable[] {
-  if (!selected.value) return []
-  const attached = new Set(selected.value.cables.map(c => c.id))
-  return cables.value.filter(c => c.status === 'in_stock' || c.status === 'installed' || c.status === 'active' || attached.has(c.id))
-}
-
-async function attachAsset() {
-  if (!selected.value) return
-  assetSaving.value = true
-  try {
-    let deviceIds = selected.value.devices.map(d => d.id)
-    let cableIds = selected.value.cables.map(c => c.id)
-    if (assetMode.value === 'device' && attachDeviceId.value != null) {
-      if (!deviceIds.includes(attachDeviceId.value)) deviceIds.push(attachDeviceId.value)
-    }
-    if (assetMode.value === 'cable' && attachCableId.value != null) {
-      if (!cableIds.includes(attachCableId.value)) cableIds.push(attachCableId.value)
-    }
-    const updated = await updateInstallationAssets(selected.value.id, deviceIds, cableIds)
-    selected.value = updated
-    const idx = tasks.value.findIndex(x => x.id === updated.id)
-    if (idx !== -1) tasks.value[idx] = updated
-    attachDeviceId.value = null
-    attachCableId.value = null
-    toast.success('Asset recorded on this installation')
-  } catch (e: unknown) {
-    toast.error(errMsg(e, 'Failed to attach asset'))
-  } finally {
-    assetSaving.value = false
   }
 }
 </script>
@@ -318,68 +489,125 @@ async function attachAsset() {
               </div>
             </div>
 
-            <!-- Attached assets -->
+            <!-- Field map: pick the exact location -->
+            <div v-if="selected.status === 'assigned' || selected.status === 'in_progress'">
+              <div class="flex items-center justify-between mb-1 gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5">
+                  <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Installation location</label>
+                  <FieldTip text="Tap the map or search to drop the pin where you are working. Devices are placed here and cable posts are recorded from here." />
+                </div>
+                <button @click="useMyLocation" :disabled="locating"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition cursor-pointer disabled:opacity-40">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 8a4 4 0 100 8 4 4 0 000-8zm0-6v3m0 14v3M3 12h3m12 0h3" />
+                  </svg>
+                  {{ locating ? 'Locating…' : 'Use my location' }}
+                </button>
+              </div>
+              <MapView
+                :lat="pickPoint?.lat ?? selected.gpsStartLat"
+                :lng="pickPoint?.lng ?? selected.gpsStartLng"
+                :markers="assetMarkers"
+                :polylines="[...detailMapPolylines, ...cablePolylines]"
+                interactive
+                searchable
+                fullscreenable
+                height="240px"
+                @select="onMapSelect"
+              />
+              <p v-if="locationError" class="mt-1 text-xs text-red-500">{{ locationError }}</p>
+              <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">
+                <template v-if="pickPoint">Pin: {{ pickPoint.lat.toFixed(5) }}, {{ pickPoint.lng.toFixed(5) }}</template>
+                <template v-else>Tap the map, search a place, or use your current location to set the pin.</template>
+              </p>
+            </div>
+
+            <!-- Devices / cables on this job -->
             <div>
               <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">Devices / cables installed on this job</p>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
-                  <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">Devices</p>
-                  <div v-for="d in selected.devices" :key="d.id" class="flex items-center justify-between py-1 text-sm">
-                    <span class="font-mono text-gray-700 dark:text-gray-300">{{ d.deviceCode }}</span>
-                    <span class="text-xs text-gray-400">{{ d.status }}</span>
+                  <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">Devices ({{ selected.devices.length }})</p>
+                  <div v-for="d in selected.devices" :key="d.id" class="flex items-center justify-between py-1 text-sm gap-2">
+                    <span class="font-mono text-gray-700 dark:text-gray-300 truncate">{{ d.deviceCode }}</span>
+                    <button v-if="selected.status === 'assigned' || selected.status === 'in_progress'" @click="detachDevice(d.id)" :disabled="assetSaving"
+                      class="text-xs text-red-500 hover:text-red-600 cursor-pointer disabled:opacity-40">Remove</button>
                   </div>
                   <p v-if="selected.devices.length === 0" class="text-xs text-gray-400 py-1">None recorded yet.</p>
                 </div>
                 <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
-                  <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">Cables</p>
-                  <div v-for="c in selected.cables" :key="c.id" class="flex items-center justify-between py-1 text-sm">
-                    <span class="font-mono text-gray-700 dark:text-gray-300">{{ c.cableCode }}</span>
-                    <span class="text-xs text-gray-400">{{ c.status }}</span>
+                  <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">Cables ({{ selected.cables.length }})</p>
+                  <div v-for="c in selected.cables" :key="c.id" class="py-1 text-sm">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-mono text-gray-700 dark:text-gray-300 truncate">{{ c.cableCode }}</span>
+                      <div class="flex items-center gap-2 flex-shrink-0">
+                        <button @click="toggleRoute(c.id)" class="text-xs text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer">
+                          {{ (cablePoints[c.id]?.length ?? 0) }} post{{ (cablePoints[c.id]?.length ?? 0) === 1 ? '' : 's' }} {{ routeCableId === c.id ? '▲' : '▼' }}
+                        </button>
+                        <button v-if="selected.status === 'assigned' || selected.status === 'in_progress'" @click="detachCable(c.id)" :disabled="assetSaving"
+                          class="text-xs text-red-500 hover:text-red-600 cursor-pointer disabled:opacity-40">Remove</button>
+                      </div>
+                    </div>
+                    <!-- Post-to-post editor -->
+                    <div v-if="routeCableId === c.id" class="mt-2 rounded-lg border border-cyan-200 dark:border-cyan-800 bg-white dark:bg-gray-900 p-2">
+                      <div v-for="(p, idx) in cablePoints[c.id] || []" :key="p.id" class="flex items-center justify-between gap-2 text-xs py-0.5">
+                        <span class="text-gray-600 dark:text-gray-400 truncate">{{ idx + 1 }}. {{ p.label || ('Post ' + (idx + 1)) }} · {{ p.lat.toFixed(5) }}, {{ p.lng.toFixed(5) }}</span>
+                        <button v-if="selected.status === 'assigned' || selected.status === 'in_progress'" @click="removePost(p.id)" class="text-red-500 hover:text-red-600 cursor-pointer flex-shrink-0">✕</button>
+                      </div>
+                      <p v-if="!(cablePoints[c.id]?.length)" class="text-xs text-gray-400 py-1">No posts yet — add the first at the pin.</p>
+                      <button v-if="selected.status === 'assigned' || selected.status === 'in_progress'" @click="addPost" :disabled="postSaving || !pickPoint"
+                        class="mt-2 w-full px-2 py-1.5 text-xs font-medium text-white bg-cyan-600 hover:bg-cyan-700 rounded-lg transition cursor-pointer disabled:opacity-40">
+                        {{ postSaving ? 'Saving…' : '+ Add post at pin' }}
+                      </button>
+                    </div>
                   </div>
                   <p v-if="selected.cables.length === 0" class="text-xs text-gray-400 py-1">None recorded yet.</p>
                 </div>
               </div>
             </div>
 
-            <!-- Record an asset -->
+            <!-- Add from stock -->
             <div v-if="selected.status === 'assigned' || selected.status === 'in_progress'">
               <div class="flex items-center gap-1.5 mb-2">
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Record a device / cable used</label>
-                <FieldTip text="Pick a device or cable you installed on this job. It's tracked against this installation." />
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Add from stock</label>
+                <FieldTip text="Only items currently in stock can be added. A device is placed at the map pin; a cable starts at the pin and you record its posts as you lay it." />
               </div>
-              <div class="flex items-end gap-2 flex-wrap">
-                <div>
-                  <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Type</p>
-                  <select v-model="assetMode" class="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm cursor-pointer">
-                    <option value="device">Device</option>
-                    <option value="cable">Cable</option>
-                  </select>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="flex items-end gap-2">
+                  <div class="flex-1 min-w-0">
+                    <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Device (in stock)</p>
+                    <select v-model="devicePickId" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm cursor-pointer">
+                      <option :value="null">— Select device —</option>
+                      <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.deviceCode }} ({{ d.type }})</option>
+                    </select>
+                  </div>
+                  <button @click="attachDevice" :disabled="assetSaving || devicePickId == null"
+                    class="px-3 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition cursor-pointer disabled:opacity-40">Add</button>
                 </div>
-                <div class="flex-1 min-w-[180px]">
-                  <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Asset</p>
-                  <select v-if="assetMode === 'device'" v-model="attachDeviceId" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm cursor-pointer">
-                    <option :value="null">— Select device —</option>
-                    <option v-for="d in attachableDevices()" :key="d.id" :value="d.id">{{ d.deviceCode }} ({{ d.type }} · {{ d.status }})</option>
-                  </select>
-                  <select v-else v-model="attachCableId" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm cursor-pointer">
-                    <option :value="null">— Select cable —</option>
-                    <option v-for="c in attachableCables()" :key="c.id" :value="c.id">{{ c.cableCode }} ({{ c.type }} · {{ c.status }})</option>
-                  </select>
+                <div class="flex items-end gap-2">
+                  <div class="flex-1 min-w-0">
+                    <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Cable (in stock)</p>
+                    <select v-model="cablePickId" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm cursor-pointer">
+                      <option :value="null">— Select cable —</option>
+                      <option v-for="c in cables" :key="c.id" :value="c.id">{{ c.cableCode }} ({{ c.type }})</option>
+                    </select>
+                  </div>
+                  <button @click="attachCable" :disabled="assetSaving || cablePickId == null"
+                    class="px-3 py-2 text-sm font-medium text-white bg-cyan-600 hover:bg-cyan-700 rounded-lg transition cursor-pointer disabled:opacity-40">Add</button>
                 </div>
-                <button @click="attachAsset" :disabled="assetSaving || (assetMode === 'device' ? attachDeviceId == null : attachCableId == null)"
-                  class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition cursor-pointer disabled:opacity-40">
-                  {{ assetSaving ? 'Saving…' : 'Add' }}
-                </button>
               </div>
+              <p v-if="devices.length === 0 && cables.length === 0" class="mt-2 text-xs text-gray-400">
+                No devices or cables in stock. Add stock from the Devices / Cables pages.
+              </p>
             </div>
 
-            <div v-if="selected.gpsStartLat != null && selected.gpsEndLat != null">
+            <div v-if="selected.gpsStartLat != null && selected.gpsEndLat != null && (selected.status !== 'assigned' && selected.status !== 'in_progress')">
               <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Route (A → B)</p>
               <MapView
-                :markers="[
+                :markers="([
                   selected.gpsStartLat != null && selected.gpsStartLng != null ? { lat: selected.gpsStartLat, lng: selected.gpsStartLng, label: 'Start', color: '#3b82f6' } : null,
                   selected.gpsEndLat != null && selected.gpsEndLng != null ? { lat: selected.gpsEndLat, lng: selected.gpsEndLng, label: 'End', color: '#22c55e' } : null,
-                ].filter((m): m is MapMarker => m !== null)"
+                ] as (MapMarker | null)[]).filter((m): m is MapMarker => m !== null)"
                 :polylines="detailMapPolylines"
                 height="200px"
               />

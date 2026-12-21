@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import {
-  getInstallations, getInstallationById, createInstallation, updateInstallation,
+import { getInstallations, getInstallationById, createInstallation, updateInstallation,
   updateInstallationStatus, deleteInstallation, getTechnicians,
 } from '@/services/installation.service'
-import { getDevices } from '@/services/network.service'
-import { getCables } from '@/services/network.service'
 import { getCustomers } from '@/services/customer.service'
 import { formatDate, formatDateTime } from '@/utils/format'
 import { useToastStore } from '@/stores/toast.store'
@@ -13,7 +10,6 @@ import Can from '@/components/Can.vue'
 import FieldTip from '@/components/FieldTip.vue'
 import MapView, { type MapMarker, type MapPolyline } from '@/components/MapView.vue'
 import type { Installation, InstallationStatus, InstallationType, Technician } from '@/types/installation.types'
-import type { Device, Cable } from '@/types/network.types'
 import type { CustomerSummary } from '@/types/customer.types'
 
 const toast = useToastStore()
@@ -36,8 +32,8 @@ const sortDir = ref<'asc' | 'desc'>('desc')
 // Lookup data for the create/edit modal
 const technicians = ref<Technician[]>([])
 const customers = ref<CustomerSummary[]>([])
-const devices = ref<Device[]>([])
-const cables = ref<Cable[]>([])
+/** Customers with no assigned, in-progress or completed installation (create only). */
+const availableCustomers = ref<CustomerSummary[]>([])
 
 const STATUS_LABELS: Record<string, string> = {
   assigned: 'Assigned',
@@ -69,8 +65,6 @@ const form = ref({
   gpsEndLat: null as number | null,
   gpsEndLng: null as number | null,
   expectedBy: '',
-  deviceIds: [] as number[],
-  cableIds: [] as number[],
 })
 
 // ── Detail modal ──
@@ -150,9 +144,16 @@ async function refresh() {
 
 async function fetchLookups() {
   try { technicians.value = await getTechnicians() } catch { technicians.value = [] }
-  try { customers.value = (await getCustomers(1, 100, undefined, 'fullName', false, 'all')).items } catch { customers.value = [] }
-  try { devices.value = (await getDevices({ page: 1, pageSize: 100 })).items } catch { devices.value = [] }
-  try { cables.value = (await getCables({ page: 1, pageSize: 100 })).items } catch { cables.value = [] }
+  // All customers are kept for editing an existing installation; the create
+  // form uses the filtered list so a customer can only be booked once.
+  try {
+    const all = await getCustomers(1, 100, undefined, 'fullName', false, 'all')
+    customers.value = all.items
+  } catch { customers.value = [] }
+  try {
+    const available = await getCustomers(1, 100, undefined, 'fullName', false, 'all', 'available')
+    availableCustomers.value = available.items
+  } catch { availableCustomers.value = [] }
 }
 
 onMounted(() => {
@@ -205,7 +206,7 @@ function resetForm() {
     title: '', type: 'customer', description: '', status: 'assigned',
     assignedToUserId: null, customerId: null,
     gpsStartLat: null, gpsStartLng: null, gpsEndLat: null, gpsEndLng: null,
-    expectedBy: '', deviceIds: [], cableIds: [],
+    expectedBy: '',
   }
 }
 
@@ -215,6 +216,7 @@ function openCreate() {
   resetForm()
   formError.value = ''
   formValidation.value = {}
+  void fetchLookups()
   showForm.value = true
 }
 
@@ -233,8 +235,6 @@ function openEdit(i: Installation) {
     gpsEndLat: i.gpsEndLat,
     gpsEndLng: i.gpsEndLng,
     expectedBy: i.expectedBy ? i.expectedBy.slice(0, 10) : '',
-    deviceIds: i.devices.map(d => d.id),
-    cableIds: i.cables.map(c => c.id),
   }
   formError.value = ''
   formValidation.value = {}
@@ -253,19 +253,6 @@ function onStartSelect(p: { lat: number; lng: number }) {
 function onEndSelect(p: { lat: number; lng: number }) {
   form.value.gpsEndLat = Number(p.lat.toFixed(6))
   form.value.gpsEndLng = Number(p.lng.toFixed(6))
-}
-
-function toggleDevice(id: number) {
-  const arr = form.value.deviceIds
-  const idx = arr.indexOf(id)
-  if (idx === -1) arr.push(id)
-  else arr.splice(idx, 1)
-}
-function toggleCable(id: number) {
-  const arr = form.value.cableIds
-  const idx = arr.indexOf(id)
-  if (idx === -1) arr.push(id)
-  else arr.splice(idx, 1)
 }
 
 function validateForm(): boolean {
@@ -297,8 +284,6 @@ async function submitForm() {
         gpsEndLat: form.value.gpsEndLat,
         gpsEndLng: form.value.gpsEndLng,
         expectedBy,
-        deviceIds: form.value.deviceIds,
-        cableIds: form.value.cableIds,
       })
       installations.value.unshift(created)
       totalCount.value++
@@ -316,8 +301,6 @@ async function submitForm() {
         gpsEndLat: form.value.gpsEndLat,
         gpsEndLng: form.value.gpsEndLng,
         expectedBy,
-        deviceIds: form.value.deviceIds,
-        cableIds: form.value.cableIds,
       })
       const idx = installations.value.findIndex(x => x.id === updated.id)
       if (idx !== -1) installations.value[idx] = updated
@@ -325,6 +308,7 @@ async function submitForm() {
     }
     showForm.value = false
     fetchInstallations()
+    fetchLookups()
   } catch (e: unknown) {
     formError.value = errMsg(e, 'Failed to save installation')
     toast.error(formError.value)
@@ -364,6 +348,7 @@ async function changeStatus(status: InstallationStatus) {
     const idx = installations.value.findIndex(x => x.id === updated.id)
     if (idx !== -1) installations.value[idx] = updated
     toast.success(`Installation marked ${STATUS_LABELS[status]}`)
+    fetchLookups()
   } catch (e: unknown) {
     toast.error(errMsg(e, 'Failed to update status'))
   } finally {
@@ -582,15 +567,18 @@ async function confirmDelete() {
             <div v-if="form.type === 'customer'">
               <div class="flex items-center gap-1.5 mb-1">
                 <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Customer *</label>
-                <FieldTip text="The customer this installation is for. Customer tracking happens here." />
+                <FieldTip text="Only customers without an assigned, in-progress, or completed installation are listed. Cancelled installations do not block rebooking." />
               </div>
               <select v-model="form.customerId"
                 class="w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-blue-500 outline-none transition cursor-pointer"
                 :class="formValidation.customerId ? 'border-red-400' : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100'">
                 <option :value="null">— Select customer —</option>
-                <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.fullName }} ({{ c.customerCode }})</option>
+                <option v-for="c in (formMode === 'create' ? availableCustomers : customers)" :key="c.id" :value="c.id">{{ c.fullName }} ({{ c.customerCode }})</option>
               </select>
               <p v-if="formValidation.customerId" class="text-xs text-red-500 mt-1">{{ formValidation.customerId }}</p>
+              <p v-else-if="formMode === 'create' && availableCustomers.length === 0" class="text-xs text-amber-600 dark:text-amber-400 mt-1">
+                All customers already have an assigned, in-progress, or completed installation.
+              </p>
             </div>
 
             <div v-if="form.type === 'expansion'" class="flex items-center">
@@ -652,30 +640,17 @@ async function confirmDelete() {
             </div>
           </div>
 
-          <!-- Assets added along the way -->
-          <div class="mt-4">
-            <div class="flex items-center gap-1.5 mb-2">
-              <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Devices &amp; cables added along the way</label>
-              <FieldTip text="Select the devices and cables used for this installation. These are tracked against the customer / expansion here." />
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div class="border border-gray-200 dark:border-gray-700 rounded-lg p-3 max-h-40 overflow-y-auto">
-                <p class="text-xs font-semibold text-gray-400 dark:text-gray-500 mb-2">Devices</p>
-                <label v-for="d in devices" :key="d.id" class="flex items-center gap-2 py-1 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
-                  <input type="checkbox" :checked="form.deviceIds.includes(d.id)" @change="toggleDevice(d.id)" class="rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 cursor-pointer" />
-                  {{ d.deviceCode }} <span class="text-xs text-gray-400">({{ d.type }} · {{ d.status }})</span>
-                </label>
-                <p v-if="devices.length === 0" class="text-xs text-gray-400 py-2">No devices yet.</p>
-              </div>
-              <div class="border border-gray-200 dark:border-gray-700 rounded-lg p-3 max-h-40 overflow-y-auto">
-                <p class="text-xs font-semibold text-gray-400 dark:text-gray-500 mb-2">Cables</p>
-                <label v-for="c in cables" :key="c.id" class="flex items-center gap-2 py-1 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
-                  <input type="checkbox" :checked="form.cableIds.includes(c.id)" @change="toggleCable(c.id)" class="rounded border-gray-300 dark:border-gray-600 text-cyan-600 focus:ring-cyan-500 cursor-pointer" />
-                  {{ c.cableCode }} <span class="text-xs text-gray-400">({{ c.type }} · {{ c.status }})</span>
-                </label>
-                <p v-if="cables.length === 0" class="text-xs text-gray-400 py-2">No cables yet.</p>
-              </div>
-            </div>
+          <!-- Assets are recorded during field work -->
+          <div class="mt-4 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 px-4 py-3">
+            <p class="text-sm text-blue-800 dark:text-blue-200 font-medium flex items-center gap-1.5">
+              <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Devices &amp; cables are added during the field work
+            </p>
+            <p class="text-xs text-blue-700 dark:text-blue-300 mt-1">
+              The assigned technician picks the devices and cables from stock on <strong>My Tasks</strong> while the job is in progress, and records their exact locations on the map.
+            </p>
           </div>
 
           <p v-if="formError" class="mt-4 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded-lg px-3 py-2">{{ formError }}</p>
@@ -762,10 +737,10 @@ async function confirmDelete() {
             <div v-if="selectedInstallation.gpsStartLat != null && selectedInstallation.gpsEndLat != null">
               <p class="text-xs text-gray-400 dark:text-gray-500 mb-1">Route (A → B)</p>
               <MapView
-                :markers="[
+                :markers="([
                   selectedInstallation.gpsStartLat != null && selectedInstallation.gpsStartLng != null ? { lat: selectedInstallation.gpsStartLat, lng: selectedInstallation.gpsStartLng, label: 'Start', color: '#3b82f6' } : null,
                   selectedInstallation.gpsEndLat != null && selectedInstallation.gpsEndLng != null ? { lat: selectedInstallation.gpsEndLat, lng: selectedInstallation.gpsEndLng, label: 'End', color: '#22c55e' } : null,
-                ].filter((m): m is MapMarker => m !== null)"
+                ] as (MapMarker | null)[]).filter((m): m is MapMarker => m !== null)"
                 :polylines="detailMapPolylines"
                 height="200px"
               />
